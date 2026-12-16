@@ -1,0 +1,1416 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>ALICE 3 Event Display</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: full-bleed WebGPU event display; glass HUD top-left, legend top-right, control rail at the bottom. Dark by default, light theme via the page button. */
+:root{
+  color-scheme: dark;
+  --void:#060a13;
+  --panel:rgba(9,15,28,.74);
+  --ink:#dfe6f3;
+  --muted:#8796b1;
+  --line:rgba(140,165,205,.20);
+  --amber:#ffb24a;
+  --steel:#6f8db8;
+  --btn:rgba(120,150,200,.10);
+  --on-accent:#1a1205;
+  --gamma:#fff0b8;
+  --display:'Barlow Condensed','Arial Narrow',system-ui,sans-serif;
+  --mono:'IBM Plex Mono',ui-monospace,SFMono-Regular,Menlo,monospace;
+}
+/* Light theme: toggled by the page's own button (class on <html>), independent of the host theme */
+html.light{
+  color-scheme: light;
+  --void:#eef1f6;
+  --panel:rgba(252,253,255,.84);
+  --ink:#172033;
+  --muted:#56637c;
+  --line:rgba(40,60,100,.20);
+  --amber:#b86400;
+  --steel:#41618f;
+  --btn:rgba(40,70,120,.07);
+  --on-accent:#ffffff;
+  --gamma:#9a6a00;
+}
+html,body{height:100%;overflow:hidden}
+body{background:var(--void);color:var(--ink);font-family:var(--mono);font-size:12px}
+#app{position:fixed;inset:0}
+#app canvas{display:block;width:100%;height:100%;touch-action:none}
+#labels{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.lbl{position:absolute;transform:translate(-50%,-100%);font:500 10px/1 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--muted);white-space:nowrap;padding-bottom:4px;border-bottom:1px solid var(--line)}
+.lbl b{color:var(--ink);font-weight:500}
+.panel{position:absolute;background:var(--panel);border:1px solid var(--line);border-radius:6px;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+#hud{top:calc(16px + env(safe-area-inset-top,0px));left:16px;width:min(330px,calc(100% - 32px));padding:14px 16px;display:flex;flex-direction:column;gap:10px}
+.eyebrow{font:500 10px/1 var(--mono);letter-spacing:.16em;text-transform:uppercase;color:var(--amber)}
+h1{margin:0;font:600 30px/1 var(--display);letter-spacing:.01em;text-wrap:balance}
+#hudToggle{all:unset;cursor:pointer;display:flex;align-items:center;gap:10px;width:100%;border-radius:3px}
+#hudToggle:focus-visible{outline:2px solid var(--amber);outline-offset:3px}
+.chev{font-size:16px;color:var(--muted);transition:transform .2s}
+#hud.collapsed .chev{transform:rotate(-90deg)}
+.hud-body{display:flex;flex-direction:column;gap:10px}
+#hud.collapsed .hud-body,#hud.collapsed details{display:none}
+.beam{color:var(--muted);font-size:11px}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 10px;margin:0}
+.stats div{min-width:0}
+.stats dt{font-size:10px;letter-spacing:.04em;color:var(--muted)}
+.stats dd{margin:2px 0 0;font:600 19px/1.1 var(--display);font-variant-numeric:tabular-nums;color:var(--ink)}
+.phase{border-top:1px solid var(--line);padding-top:9px;display:flex;flex-direction:column;gap:3px}
+#phaseName{font:600 16px/1 var(--display);letter-spacing:.06em;text-transform:uppercase;color:var(--amber)}
+#phaseNote{color:var(--muted);font-size:11px;line-height:1.45}
+details{border-top:1px solid var(--line);padding-top:8px}
+summary{cursor:pointer;color:var(--muted);font-size:10.5px;letter-spacing:.12em;text-transform:uppercase}
+summary:focus-visible,button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+details p,details li{color:var(--muted);font-size:10.5px;line-height:1.5;margin:6px 0 0}
+details ul{margin:4px 0 0;padding-left:16px}
+details i{color:var(--ink);font-style:normal}
+#legend{top:calc(16px + env(safe-area-inset-top,0px));right:16px;padding:10px 12px;width:210px}
+#legend h2{margin:0 0 8px;font:500 10.5px/1.2 var(--mono);letter-spacing:.03em;color:var(--muted)}
+.ramp{height:8px;border-radius:2px}
+.ticks{position:relative;height:14px;margin-top:4px;font-size:10px;color:var(--muted);font-variant-numeric:tabular-nums}
+.ticks span{position:absolute;transform:translateX(-50%)}
+.ticks span:first-child{transform:none}
+.ticks span:last-child{transform:translateX(-100%)}
+.keys{display:flex;flex-wrap:wrap;gap:6px 12px}
+.key{display:flex;align-items:center;gap:6px}
+.key i{width:14px;height:3px;border-radius:2px;display:inline-block}
+.key i.dash{background:repeating-linear-gradient(90deg,var(--gamma) 0 3px,transparent 3px 6px)}
+.key.muted{color:var(--muted)}
+#legend h2.sub{margin-top:12px}
+#legend .keys{margin-top:6px}
+details a{color:var(--ink)}
+.lbl.pb{color:var(--amber);border-bottom-color:var(--amber)}
+.zoom output{min-width:19ch}
+#controls{left:16px;right:16px;bottom:calc(16px + env(safe-area-inset-bottom,0px));padding:10px 12px;display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px}
+#controls.collapsed{right:auto;max-width:calc(100% - 32px)}
+.ctl-bar,.ctl-body{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px}
+.ctl-bar{gap:6px 8px}
+.ctl-bar label.chk{margin-left:6px}
+#controls.collapsed .ctl-body{display:none}
+#ctlToggle .chev{font-size:12px;margin-left:4px;display:inline-block;transition:transform .2s}
+#controls.collapsed #ctlToggle .chev{transform:rotate(180deg)}
+.grp{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.grp>span{font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+button,select{font:500 11.5px/1 var(--mono);color:var(--ink);background:var(--btn);border:1px solid var(--line);border-radius:4px;padding:7px 10px;cursor:pointer}
+button:hover,select:hover{border-color:var(--steel)}
+button.primary{background:var(--amber);color:var(--on-accent);border-color:var(--amber);font-weight:600}
+button[aria-pressed="true"]{border-color:var(--amber);color:var(--amber)}
+input[type=range]{accent-color:var(--amber);width:120px}
+output{font-variant-numeric:tabular-nums;min-width:5.5ch;color:var(--ink)}
+label.chk{display:flex;align-items:center;gap:5px;cursor:pointer;color:var(--ink)}
+input[type=checkbox]{accent-color:var(--amber)}
+#fail{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding-inline:16px;text-align:center;color:var(--muted);font-size:13px;line-height:1.6}
+@media (max-width:720px){
+  #legend{display:none}
+  #hud{padding:10px 12px;gap:7px}
+  h1{font-size:22px}
+  .stats dd{font-size:16px}
+  .hide-sm{display:none}
+  #controls,.ctl-body{gap:8px 12px}
+  input[type=range]{width:96px}
+}
+@media (max-height:620px){ details{display:none} }
+</style>
+<style>
+[hidden]{display:none!important}
+.panel{box-sizing:border-box}
+#eyebrow{text-transform:none}
+.lbl{color:color-mix(in srgb,var(--ink) 72%,var(--muted));text-transform:none;letter-spacing:.05em;text-shadow:0 0 4px var(--void),0 0 2px var(--void)}
+.lbl.sv{color:var(--amber);border-bottom-color:var(--amber);}
+.lbl.eta{border-bottom:0}
+#controls select{max-width:100%}
+#sigNote{color:var(--ink)}
+</style>
+</head>
+<body>
+
+<div id="app">
+  <div id="labels"></div>
+
+  <section class="panel collapsed" id="hud" aria-label="Event summary">
+    <div class="eyebrow" id="eyebrow">LHC · ALICE 3 · toy MC</div>
+    <h1><button id="hudToggle" type="button" aria-expanded="false" aria-controls="hudBody">ALICE 3 Event Display<span class="chev" aria-hidden="true">▾</span></button></h1>
+    <div id="hudBody" class="hud-body">
+    <div class="beam" id="beamLine">—</div>
+    <dl class="stats">
+      <div><dt>Event</dt><dd id="sEv">—</dd></div>
+      <div><dt>Centrality</dt><dd id="sCent">—</dd></div>
+      <div><dt>b (fm)</dt><dd id="sB">—</dd></div>
+      <div><dt>N<sub>part</sub></dt><dd id="sNp">—</dd></div>
+      <div><dt>N<sub>coll</sub></dt><dd id="sNc">—</dd></div>
+      <div><dt>dN<sub>ch</sub>/dη</dt><dd id="sDn">—</dd></div>
+      <div><dt>Tracks |η|&lt;2.5</dt><dd id="sNch">—</dd></div>
+      <div><dt>iTOF / oTOF</dt><dd id="sTof">—</dd></div>
+      <div><dt>RICH rings</dt><dd id="sRich">—</dd></div>
+      <div class="hide-sm"><dt>RICH photons</dt><dd id="sPh">—</dd></div>
+      <div class="hide-sm"><dt>MID tracks</dt><dd id="sMid">—</dd></div>
+      <div class="hide-sm"><dt>γ → e⁺e⁻</dt><dd id="sConv">—</dd></div>
+    </dl>
+    <div class="beam" id="sigNote"></div>
+    </div>
+    <div class="phase" aria-live="polite">
+      <span id="phaseName">Loading</span>
+      <span id="phaseNote">Initialising the renderer…</span>
+    </div>
+    <details>
+      <summary>Model &amp; references</summary>
+      <ul>
+        <li><i>Layout v3b, Feb 2026</i>: tracker and TOF radii, lengths and disk positions from the layout table (ALICE_3_layout_2026-02-27); beam pipe, oTOF, RICH, magnet, absorber and MID envelopes from the longitudinal cross section (ALICE3_v3b_Feb2026). 11 pixel barrel layers (r 0.5–80 cm), 2 × 6 disks (|z| 0.77–2.2 m), iTOF r 21 cm, oTOF r 92 cm with |z| &lt; 3.5 m, RICH r 1.01–1.36 m with |z| &lt; 1 m, cryostat r 1.40–2.00 m × 7.0 m, absorber r 2.15–2.85 m × 10 m, MID at 2.95 and 3.05 m. No ECal, no forward TOF / RICH, no vertex disks, no FCT.</li>
+        <li><i>Descoping</i>: v3 limits tracking to |η| &lt; 2.5 and TOF to |η| &lt; 2; v3-b further limits the RICH to |η| &lt; 0.8 (ALICE 3 Scoping Document, <a href="https://cds.cern.ch/record/2925455" target="_blank" rel="noopener noreferrer">LHCC-G-185</a>, sec. 4.3). The Feb 2026 magnet is wider and longer (bore r 1.40 m, length 7.0 m) than v3 in that document (1.25 m, 5.5 m).</li>
+        <li><i>Field</i>: the Feb 2026 drawing gives no value. 1 T is the v3 assumption of the Scoping Document; 0.5, 1.5 and 2 T are for comparison. Uniform in r &lt; 1.65 m, |z| &lt; 3.5 m; flux returned in the iron (−0.78 B).</li>
+        <li><i>Segmentation</i> (Scoping Document, v1 design values): VD in 4 petals; OT staves 21 (L7), 32, 42, 56 per half barrel; MID 16 sectors in φ × 10 in z; absorber 9 sectors in z. RICH tiling is schematic, and the iron is drawn as the uniform envelope of the 2026 drawing, not with the z-dependent thickness of sec. 5.7.</li>
+        <li><i>RICH</i>: 2 cm aerogel, n = 1.03, 20 cm proximity gap, ring radius ≈ 5 cm, ≈ 22 detected photons at saturation (toy). Thresholds: π 0.57, K 2.0, p 3.8 GeV/c.</li>
+        <li><i>Glauber MC + hadrons</i>: Woods–Saxon nuclei, two-component dN/dη tuned to ≈ 2000 in 0–5% Pb–Pb, v₂ from ε₂, flat in |η| &lt; 2.5. π, K, p only, plus photon conversions in the tracker material (|η| &lt; 1.5). No weak decays, pile-up, noise, multiple scattering or inefficiency.</li>
+        <li><i>Signals</i> are forced into the acceptance and embedded: yields are not physical. Decays are flat in phase space with PDG masses and cτ, drawn at true scale (use the Vertex view). Ξcc⁺⁺ events require the Ξ⁻ to cross at least the three VD layers.</li>
+        <li><i>Muons</i>: hadrons are absorbed after ≈ 0.7 λ (magnet) + 4 λ (iron); punch-through and π, K → μν in flight reach the MID. Range-out near p ≈ 1.5 GeV/c at η = 0.</li>
+        <li>Tracks advance at c·t = L/β, so slow hadrons lag.</li>
+      </ul>
+    </details>
+  </section>
+
+  <aside class="panel" id="legend" aria-label="Colour legend"></aside>
+
+  <section class="panel collapsed" id="controls" aria-label="Controls">
+    <div class="ctl-bar">
+      <button id="ctlToggle" type="button" aria-expanded="false" aria-controls="ctlBody">Controls<span class="chev" aria-hidden="true">▾</span></button>
+      <button id="bNext" class="primary">New event</button>
+      <button id="bReplay">Replay</button>
+      <button id="bPause" aria-pressed="false">Pause</button>
+      <button id="bShot" hidden>Save screenshot</button>
+      <label class="chk"><input id="cLight" type="checkbox">Light background</label>
+    </div>
+    <div class="ctl-body" id="ctlBody">
+    <div class="grp">
+      <span>System</span>
+      <select id="iSys" aria-label="Collision system"></select>
+    </div>
+    <div class="grp">
+      <span>Signal</span>
+      <select id="iSig" aria-label="Embedded signal"></select>
+    </div>
+    <div class="grp" id="gCent">
+      <span>Centrality</span>
+      <input id="iCent" type="range" min="0" max="80" step="5" value="0" aria-label="Centrality percent">
+      <output id="oCent">0–5%</output>
+    </div>
+    <div class="grp">
+      <span>Field</span>
+      <select id="iB" aria-label="Solenoid field">
+        <option value="0.5">0.5 T</option>
+        <option value="1" selected>1 T (v3)</option>
+        <option value="1.5">1.5 T</option>
+        <option value="2">2 T</option>
+      </select>
+    </div>
+    <div class="grp">
+      <span>Colour</span>
+      <select id="iColor" aria-label="Track colour mode">
+        <option value="pt">pT</option>
+        <option value="charge">Charge</option>
+        <option value="species">Species</option>
+        <option value="pid">PID detector</option>
+      </select>
+    </div>
+    <div class="grp">
+      <span>View</span>
+      <button id="v3d" aria-pressed="true">3D</button>
+      <button id="vBeam" aria-pressed="false">Beam axis</button>
+      <button id="vSide" aria-pressed="false">Side</button>
+      <button id="vTrk" aria-pressed="false">Tracker</button>
+      <button id="vVtx" aria-pressed="false">Vertex</button>
+      <button id="vSect" aria-pressed="false">r–z layout</button>
+    </div>
+    <div class="grp zoom">
+      <span>Nuclei zoom</span>
+      <input id="iZoom" type="range" min="0" max="13.66" step="0.01" value="0" aria-label="Nuclei magnification, log10 scale">
+      <output id="oZoom">1× (true size)</output>
+    </div>
+    <div class="grp">
+      <span>Speed</span>
+      <input id="iSpeed" type="range" min="0.2" max="10" step="0.1" value="3" aria-label="Playback speed">
+      <output id="oSpeed">3.0×</output>
+    </div>
+    <div class="grp">
+      <label class="chk"><input id="cDet" type="checkbox" checked>Detector</label>
+      <label class="chk"><input id="cOut" type="checkbox" checked>Magnet + MID</label>
+      <label class="chk"><input id="cCut" type="checkbox" checked>Cut-away</label>
+      <label class="chk"><input id="cDim" type="checkbox" checked>Dim underlying event</label>
+      <label class="chk"><input id="cLbl" type="checkbox" checked>Labels</label>
+      <label class="chk"><input id="cLoop" type="checkbox" checked>Auto-loop</label>
+      <label class="chk"><input id="cRot" type="checkbox" checked>Orbit</label>
+    </div>
+    </div>
+  </section>
+</div>
+
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.171.0/build/three.webgpu.js",
+  "three/webgpu": "https://cdn.jsdelivr.net/npm/three@0.171.0/build/three.webgpu.js",
+  "three/tsl": "https://cdn.jsdelivr.net/npm/three@0.171.0/build/three.tsl.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.171.0/examples/jsm/"
+} }
+</script>
+
+<script type="module">
+import * as THREE from 'three/webgpu';
+import { uniform, attribute, float, vec3, vec4, color, mix, step, smoothstep, exp, abs, dot, fract, cameraPosition,
+         positionLocal, positionWorld, normalView, positionViewDirection, mx_noise_float, time, pass } from 'three/tsl';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { bloom } from 'three/addons/tsl/display/BloomNode.js';
+
+const $ = id => document.getElementById(id);
+const app = $('app');
+
+/* ==== PHYSICS BEGIN ==== (pure JS, no three.js: geometry, Glauber, toy hadron production, signals, analytic-helix tracking) */
+const D2R = Math.PI / 180, TWO_PI = 2 * Math.PI;
+
+/* ================= ALICE 3 layout v3b (metres; +z = A side, +y = up) =================
+   Barrel layers / disks: ALICE_3_layout_2026-02-27.xlsx. Outer systems: ALICE3_v3b_Feb2026.pdf (vector coordinates).
+   Segmentation and materials: ALICE 3 Scoping Document, CERN-LHCC-2025-002 / LHCC-G-185. */
+const BP_R = 0.056, BP_HL = 6.0;                              // beam pipe as drawn in the Feb 2026 cross section
+const BARREL = [                                              // [name, system, r, half-length]
+  ['L0', 'VD', 0.005, 0.25], ['L1', 'VD', 0.012, 0.25], ['L2', 'VD', 0.025, 0.25],
+  ['L3', 'ML', 0.070, 0.62], ['L4', 'ML', 0.090, 0.62], ['L5', 'ML', 0.120, 0.62], ['L6', 'ML', 0.200, 0.62],
+  ['iTOF', 'iTOF', 0.210, 0.62],
+  ['L7', 'OT', 0.300, 0.62], ['L8', 'OT', 0.450, 1.32], ['L9', 'OT', 0.600, 1.32], ['L10', 'OT', 0.800, 1.32],
+  ['oTOF', 'oTOF', 0.920, 3.50],
+].map(([name, sys, r, hl]) => ({ name, sys, r, hl }));
+const DISKS = [                                               // [name, system, |z|, r_in, r_out], both sides
+  ['D3', 'ML', 0.77, 0.10, 0.35], ['D4', 'ML', 1.00, 0.10, 0.35], ['D5', 'ML', 1.22, 0.10, 0.35],
+  ['D6', 'OT', 1.50, 0.20, 0.68], ['D7', 'OT', 1.80, 0.20, 0.68], ['D8', 'OT', 2.20, 0.20, 0.68],
+].map(([name, sys, z, r0, r1]) => ({ name, sys, z, r0, r1 }));
+const TRK_ENV_R = 0.80, TRK_ENV_HL = 2.30;                    // tracker envelope in the drawing
+const OTOF_R0 = 0.92, OTOF_R1 = 0.98, OTOF_HL = 3.50;
+const RICH_R0 = 1.01, RICH_R1 = 1.36, RICH_HL = 1.00;         // v3b: |η| < 0.8
+const RICH_N = 1.03, RICH_T = 0.02, RICH_GAP = 0.20, RICH_PD = RICH_R0 + RICH_T + RICH_GAP;
+const CRYO_R0 = 1.40, CRYO_R1 = 2.00, CRYO_HL = 3.50, COIL_R0 = 1.60, COIL_R1 = 1.70, COIL_HL = 3.20;
+const COIL_R = (COIL_R0 + COIL_R1) / 2;
+const ABS_R0 = 2.15, ABS_R1 = 2.85, ABS_HL = 5.00, ABS_NZ = 9;
+const MID_R = [2.95, 3.05], MID_HL = 5.00, MID_NPHI = 16, MID_NZ = 10;
+const FE_B = -(COIL_R * COIL_R) / (ABS_R1 * ABS_R1 - ABS_R0 * ABS_R0);   // flux return in the iron, in units of B
+
+const SP = [
+  { name: 'π±', m: 0.13957, ctau: 7.80 }, { name: 'K±', m: 0.49368, ctau: 3.71 }, { name: 'p, p̄', m: 0.93827 },
+  { name: 'e±', m: 0.000511 }, { name: 'μ±', m: 0.10566 }, { name: 'Ξ±', m: 1.32171 },
+];
+const PI = 0, KA = 1, PR = 2, EL = 3, MU = 4, XI = 5;
+
+const NUCLEI = {
+  Pb: { A: 208, Z: 82, R: 6.62, a: 0.546, tag: '²⁰⁸Pb' },
+  Xe: { A: 128, Z: 54, R: 5.36, a: 0.59, tag: '¹²⁸Xe' },
+  Kr: { A: 84, Z: 36, R: 4.71, a: 0.55, tag: '⁸⁴Kr' },
+  O: { A: 16, Z: 8, R: 2.608, a: 0.513, tag: '¹⁶O' },
+  p: { A: 1, Z: 1, R: 0.5, tag: 'p' },
+};
+// √sNN = 14 TeV · sqrt(Z₁Z₂/A₁A₂); σNN in mb
+const SYSTEMS = {
+  PbPb: { A: 'Pb', B: 'Pb', name: 'Pb–Pb', rs: 5.52, sig: 70 },
+  XeXe: { A: 'Xe', B: 'Xe', name: 'Xe–Xe', rs: 5.91, sig: 71 },
+  KrKr: { A: 'Kr', B: 'Kr', name: 'Kr–Kr', rs: 6.00, sig: 71 },
+  OO: { A: 'O', B: 'O', name: 'O–O', rs: 7.00, sig: 73 },
+  pPb: { A: 'p', B: 'Pb', name: 'p–Pb', rs: 8.79, sig: 75, yb: 0.465 },
+  pp: { A: 'p', B: 'p', name: 'pp', rs: 14.0, sig: 79 },
+};
+
+const rnd = Math.random;
+function gauss() { return Math.sqrt(-2 * Math.log(rnd() + 1e-12)) * Math.cos(TWO_PI * rnd()); }
+function poisson(mu) {
+  if (mu > 40) return Math.max(0, Math.round(mu + Math.sqrt(mu) * gauss()));
+  const L = Math.exp(-mu); let k = 0, p = 1; do { k++; p *= rnd(); } while (p > L); return k - 1;
+}
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+
+function nucleus(key) {
+  const N = NUCLEI[key];
+  if (N.A === 1) return [[0, 0, 0, 1]];
+  const { R, a } = N, rmax = R + 6 * a, pts = [];
+  while (pts.length < N.A) {
+    const r = rnd() * rmax;
+    if (rnd() * rmax * rmax > r * r / (1 + Math.exp((r - R) / a))) continue;
+    const ct = 2 * rnd() - 1, st = Math.sqrt(1 - ct * ct), ph = TWO_PI * rnd();
+    const p = [r * st * Math.cos(ph), r * st * Math.sin(ph), r * ct, 0];
+    if (pts.every(q => (p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2 + (p[2] - q[2]) ** 2 >= 0.16)) pts.push(p);
+  }
+  const c = [0, 1, 2].map(i => pts.reduce((s, p) => s + p[i], 0) / N.A);
+  for (const p of pts) for (let i = 0; i < 3; i++) p[i] -= c[i];
+  const idx = [...pts.keys()]; for (let i = idx.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [idx[i], idx[j]] = [idx[j], idx[i]]; }
+  for (let i = 0; i < N.Z; i++) pts[idx[i]][3] = 1;
+  return pts;
+}
+
+function glauber(S_, centPct) {
+  const NA = NUCLEI[S_.A], NB = NUCLEI[S_.B], d2 = S_.sig / 10 / Math.PI, isPP = NA.A === 1 && NB.A === 1;
+  const bmax = isPP ? Math.sqrt(d2) : NA.A === 1 ? NB.R + 1.6 : NA.R + NB.R + 2.4;
+  let A, B, b, c, partA, partB, ncoll, tries = 0;
+  do {
+    c = clamp(centPct + 2.5 + (rnd() - 0.5) * 5, 0.3, 95) / 100;
+    if (isPP || tries > 20) c = rnd() * 0.5;
+    b = Math.sqrt(c) * bmax;
+    A = nucleus(S_.A); B = nucleus(S_.B);
+    for (const p of A) p[0] += b / 2;
+    for (const p of B) p[0] -= b / 2;
+    partA = new Uint8Array(A.length); partB = new Uint8Array(B.length); ncoll = 0;
+    for (let i = 0; i < A.length; i++) for (let j = 0; j < B.length; j++) {
+      const dx = A[i][0] - B[j][0], dy = A[i][1] - B[j][1];
+      if (dx * dx + dy * dy < d2) { ncoll++; partA[i] = 1; partB[j] = 1; }
+    }
+    tries++;
+  } while (ncoll === 0 && tries < 200);
+  const rot = rnd() * TWO_PI, cr = Math.cos(rot), sr = Math.sin(rot);
+  for (const p of [...A, ...B]) { const x = p[0], y = p[1]; p[0] = cr * x - sr * y; p[1] = sr * x + cr * y; }
+  const nucleons = [];
+  A.forEach((p, i) => nucleons.push({ p, side: 1, part: partA[i], prot: p[3] }));
+  B.forEach((p, i) => nucleons.push({ p, side: -1, part: partB[i], prot: p[3] }));
+  const parts = nucleons.filter(n => n.part), npart = parts.length;
+  let mx = 0, my = 0; for (const n of parts) { mx += n.p[0] / npart; my += n.p[1] / npart; }
+  let r2 = 0, c2 = 0, s2 = 0;
+  for (const n of parts) { const x = n.p[0] - mx, y = n.p[1] - my, rr = x * x + y * y, ph = Math.atan2(y, x); r2 += rr; c2 += rr * Math.cos(2 * ph); s2 += rr * Math.sin(2 * ph); }
+  const eps2 = npart > 2 && r2 > 0 ? Math.hypot(c2, s2) / r2 : 0, psi2 = (Math.atan2(s2, c2) + Math.PI) / 2;
+  let su = 0, sv = 0; const cu = Math.cos(psi2), sn = Math.sin(psi2);
+  for (const n of parts) { const x = n.p[0] - mx, y = n.p[1] - my, u = x * cu + y * sn, v = -x * sn + y * cu; su += u * u; sv += v * v; }
+  return { isPP, b, c: c * 100, ncoll, npart, nucleons, mx, my, eps2, psi2, su: Math.sqrt(su / npart) + 0.4, sv: Math.sqrt(sv / npart) + 0.4 };
+}
+
+/* ---- analytic helix: st = { x, y, z, a (azimuth of p_T), k (signed curvature, 1/m), sh (= sinh η) }, s = transverse arc length ---- */
+function posAt(st, s, o) {
+  const { k, a } = st;
+  if (Math.abs(k * s) < 1e-7) { o[0] = st.x + Math.cos(a) * s; o[1] = st.y + Math.sin(a) * s; }
+  else { const b = a + k * s; o[0] = st.x + (Math.sin(b) - Math.sin(a)) / k; o[1] = st.y - (Math.cos(b) - Math.cos(a)) / k; }
+  o[2] = st.z + st.sh * s; o[3] = a + k * s;
+  return o;
+}
+// arc lengths (ascending, > eps) at which the first turn crosses radius R: [] | [s1] | [s1, s2]
+function arcsToR(st, R) {
+  const eps = 1e-9;
+  if (Math.abs(st.k) < 1e-6) {
+    const ux = Math.cos(st.a), uy = Math.sin(st.a), B = st.x * ux + st.y * uy, C = st.x * st.x + st.y * st.y - R * R, D = B * B - C;
+    if (D < 0) return [];
+    return [-B - Math.sqrt(D), -B + Math.sqrt(D)].filter(s => s > eps);
+  }
+  const rho = 1 / Math.abs(st.k), cx = st.x - Math.sin(st.a) / st.k, cy = st.y + Math.cos(st.a) / st.k, d = Math.hypot(cx, cy);
+  if (d < 1e-12) return [];
+  const c = (R * R - d * d - rho * rho) / (2 * d * rho);
+  if (Math.abs(c) >= 1) return [];
+  const psi = Math.acos(c), t0 = Math.atan2(st.y - cy, st.x - cx), tc = Math.atan2(cy, cx), sg = Math.sign(st.k), out = [];
+  for (const t of [tc + psi, tc - psi]) {
+    let dt = (t - t0) * sg; dt = ((dt % TWO_PI) + TWO_PI) % TWO_PI;
+    if (dt * rho > eps) out.push(dt * rho);
+  }
+  return out.sort((a, b) => a - b);
+}
+const arcToR = (st, R) => { const s = arcsToR(st, R); return s.length ? s[0] : Infinity; };
+
+/* ---- kinematics: p4 = [E, px, py, pz] ---- */
+const fourMom = (m, pt, y, phi) => { const mT = Math.hypot(m, pt); return [mT * Math.cosh(y), pt * Math.cos(phi), pt * Math.sin(phi), mT * Math.sinh(y)]; };
+function boost(p, P, M) {                                     // from the rest frame of P (mass M) to the lab
+  const g = P[0] / M, bp = (P[1] * p[1] + P[2] * p[2] + P[3] * p[3]) / M, f = bp / (g + 1) + p[0];
+  return [g * p[0] + bp, p[1] + f * P[1] / M, p[2] + f * P[2] / M, p[3] + f * P[3] / M];
+}
+const pcm = (M, a, b) => Math.sqrt(Math.max(0, (M * M - (a + b) ** 2) * (M * M - (a - b) ** 2))) / (2 * M);
+function twoBody(P, M, m1, m2) {
+  const p = pcm(M, m1, m2), ct = 2 * rnd() - 1, st = Math.sqrt(1 - ct * ct), ph = TWO_PI * rnd();
+  const v = [p * st * Math.cos(ph), p * st * Math.sin(ph), p * ct];
+  return [boost([Math.hypot(m1, p), ...v], P, M), boost([Math.hypot(m2, p), -v[0], -v[1], -v[2]], P, M)];
+}
+function threeBody(P, M, m1, m2, m3) {                        // M → (12) 3, flat in phase space
+  let m12, wmax = pcm(M, m1 + m2, m3) * pcm(M - m3, m1, m2);
+  do { m12 = m1 + m2 + (M - m1 - m2 - m3) * rnd(); } while (rnd() * wmax > pcm(M, m12, m3) * pcm(m12, m1, m2));
+  const [p12, p3] = twoBody(P, M, m12, m3), [p1, p2] = twoBody(p12, m12, m1, m2);
+  return [p1, p2, p3];
+}
+const fly = (v, p, M, ctau, lam) => { const L = lam ?? -Math.log(rnd() + 1e-12); return [1, 2, 3].map(i => v[i - 1] + p[i] / M * ctau * L); };   // decay vertex (neutral / short-lived)
+
+/* ---------------- output buffers ---------------- */
+const MAXV = 1000000, MAXH = 220000, MAXR = 90000, MAXRAY = 12000, MAXSV = 40000, MAXD = 64;
+const G = {
+  pos: new Float32Array(MAXV * 3), path: new Float32Array(MAXV), nv: 0,
+  hPos: new Float32Array(MAXH * 3), hT: new Float32Array(MAXH), hS: new Float32Array(MAXH), nh: 0,
+  rPos: new Float32Array(MAXR * 3), rT: new Float32Array(MAXR), nr: 0,          // Cherenkov photons on the RICH sensor plane
+  rayPos: new Float32Array(MAXRAY * 6), rayT: new Float32Array(MAXRAY * 2), nray: 0,
+};
+const HIT_SC = { VD: 0.00022, ML: 0.0022, iTOF: 0.0032, OT: 0.0048, oTOF: 0.0085, MID: 0.03 };
+let BFIELD = 1.0, stepL = 0.14, stepA = 0.07;                  // polyline steps (m, rad), coarser for high multiplicity
+const addHit = (p, t, sc) => { if (G.nh >= MAXH) return; G.hPos.set([p[0], p[1], p[2]], G.nh * 3); G.hT[G.nh] = t; G.hS[G.nh] = sc; G.nh++; };
+
+/* Trace a charged particle from v (3-vector) with p4, starting at time t0 (c·t, metres).
+   o: { sig, parent decay arc length sDec }.  Field: +B for r < 1.65 m and |z| < 3.5 m, 0 up to the iron, flux return in the absorber. */
+const _p = [0, 0, 0, 0], _q = [0, 0, 0, 0];
+function trace(sp, q, p4, v, t0, o = {}) {
+  const pt = Math.hypot(p4[1], p4[2]), p = Math.hypot(pt, p4[3]), sh = p4[3] / pt, ch = p / pt, beta = Math.max(p / p4[0], 0.35);
+  const tr = { sp, q, pt, p, eta: Math.asinh(sh), sig: !!o.sig, start: G.nv, count: 0, h0: G.nh, nh: 0, r0: G.nr, nr: 0, nsi: 0, iTOF: false, oTOF: false, rich: false, mid: 0, stop: '', tEnd: t0 };
+  const cT = ch / beta;                                       // c·t per unit transverse arc
+  const emit = (st, s0, s1, tt) => {                          // polyline, finer close to the start (vertex zoom) and by turning angle
+    const cap = Math.min(stepL, stepA / Math.max(Math.abs(st.k), 1e-6));
+    let s = s0; posAt(st, s, _p);
+    while (s < s1 - 1e-9 && G.nv + 2 <= MAXV) {
+      let n = Math.min(s1, s + (st.straight ? s1 - s0 : Math.min(cap, 0.003 + 0.6 * (s - s0))));
+      posAt(st, n, _q);
+      const i = G.nv * 3; G.pos[i] = _p[0]; G.pos[i + 1] = _p[1]; G.pos[i + 2] = _p[2]; G.pos[i + 3] = _q[0]; G.pos[i + 4] = _q[1]; G.pos[i + 5] = _q[2];
+      G.path[G.nv] = tt + (s - s0) * cT; G.path[G.nv + 1] = tt + (n - s0) * cT; G.nv += 2;
+      for (let j = 0; j < 4; j++) _p[j] = _q[j];
+      s = n;
+    }
+    tr.tEnd = tt + (s1 - s0) * cT;
+  };
+  let st = { x: v[0], y: v[1], z: v[2], a: Math.atan2(p4[2], p4[1]), k: -q * 0.29979 * BFIELD / pt, sh };
+
+  /* --- inside the solenoid --- */
+  const sZ = sh > 0 ? (CRYO_HL - v[2]) / sh : sh < 0 ? (-CRYO_HL - v[2]) / sh : Infinity;
+  const rStop = sp === EL ? COIL_R0 - 0.1 * rnd() : COIL_R;   // electrons shower in the cryostat / coil
+  const sR = arcToR(st, rStop), sTurn = 1.6 * TWO_PI / Math.abs(st.k), sDec = o.sDec ?? Infinity;
+  const sEnd = Math.min(sR, sZ, sTurn, sDec);
+  const turn = TWO_PI / Math.abs(st.k);
+  for (const L of BARREL) for (const s1 of arcsToR(st, L.r)) for (let s = s1; s < sEnd; s += turn) {
+    posAt(st, s, _q);
+    if (Math.abs(_q[2]) > L.hl) continue;
+    addHit(_q, t0 + s * cT, HIT_SC[L.sys]);
+    if (L.sys === 'iTOF') tr.iTOF = true; else if (L.sys === 'oTOF') tr.oTOF = true; else tr.nsi++;
+  }
+  if (sh !== 0) for (const D of DISKS) {
+    const s = ((sh > 0 ? D.z : -D.z) - v[2]) / sh;
+    if (s <= 0 || s >= sEnd) continue;
+    posAt(st, s, _q); const r = Math.hypot(_q[0], _q[1]);
+    if (r > D.r0 && r < D.r1) { addHit(_q, t0 + s * cT, HIT_SC[D.sys]); tr.nsi++; }
+  }
+  const sRich = arcToR(st, RICH_R0);
+  if (sRich < sEnd) { posAt(st, sRich, _q); if (Math.abs(_q[2]) < RICH_HL) cherenkov(st, sRich, t0 + sRich * cT, p / p4[0], tr, o); }
+  emit(st, 0, sEnd, t0);
+  posAt(st, sEnd, _q); const rEnd = Math.hypot(_q[0], _q[1]);
+  tr.end = [_q[0], _q[1], _q[2]]; tr.dirEnd = _q[3];
+
+  /* --- magnet, absorber, MID --- */
+  if (sEnd === sDec) tr.stop = 'decayed';
+  else if (sEnd === sTurn) tr.stop = 'looper';
+  else if (sp === EL && sEnd === sR) tr.stop = 'cryostat';
+  else if (rEnd < CRYO_R0) tr.stop = 'exit';
+  else {
+    // hadrons: sampled nuclear interaction depth (≈ 0.7 λ cryostat + coil, ≈ 4 λ iron); all: range-out (≈ 1.2 GeV in total)
+    let isMu = sp === MU;
+    const ct = SP[sp].ctau;
+    if (ct && rnd() < 1 - Math.exp(-COIL_R * SP[sp].m / (pt * ct))) isMu = sp === PI ? rnd() < 0.9998 : rnd() < 0.636;      // π, K → μν in flight (kink not drawn)
+    tr.mu = isMu;
+    const lam = isMu ? Infinity : -Math.log(rnd() + 1e-12), range = (p * (isMu && sp !== MU ? 0.8 : 1) - 0.25) / 1.2;
+    const f = Math.min((lam - 0.7) / 4, range);               // fraction of the iron traversed
+    if (lam < 0.7 || range <= 0) { tr.stop = 'magnet'; }
+    else {
+      let s2 = { x: _q[0], y: _q[1], z: _q[2], a: _q[3], k: 0, sh, straight: true }, tt = tr.tEnd;
+      let s = arcToR(s2, ABS_R0); posAt(s2, s, _q);
+      if (Math.abs(_q[2]) > ABS_HL) { emit(s2, 0, Math.min(s, 0.6), tt); tr.stop = 'exit'; }
+      else {
+        emit(s2, 0, s, tt); tt = tr.tEnd; posAt(s2, s, _q);
+        const loss = clamp(1 - 0.6 / p, 0.25, 1);
+        const s3 = { x: _q[0], y: _q[1], z: _q[2], a: _q[3], k: st.k * FE_B / loss, sh };
+        const rOut = f >= 1 ? ABS_R1 : ABS_R0 + (ABS_R1 - ABS_R0) * Math.max(f, 0.02);
+        const sAbs = Math.min(arcToR(s3, rOut), 1.6); emit(s3, 0, sAbs, tt); tt = tr.tEnd; posAt(s3, sAbs, _q);
+        if (f < 1 || sAbs === 1.6 || Math.abs(_q[2]) > ABS_HL) tr.stop = 'absorber';
+        else {                                                // straight to the two MID planes (16 flat sectors)
+          const s4 = { x: _q[0], y: _q[1], z: _q[2], a: _q[3], k: 0, sh, straight: true };
+          let last = 0.35;
+          const sec = Math.round(Math.atan2(_q[1], _q[0]) / (TWO_PI / MID_NPHI)) * TWO_PI / MID_NPHI, nx = Math.cos(sec), ny = Math.sin(sec);
+          const c = nx * Math.cos(s4.a) + ny * Math.sin(s4.a);
+          for (const R of MID_R) {
+            const sm = (R - nx * s4.x - ny * s4.y) / c;
+            if (sm < 0) continue;
+            posAt(s4, sm, _q);
+            if (Math.abs(_q[2]) < MID_HL) { addHit(_q, tt + sm * cT, HIT_SC.MID); tr.mid++; last = sm + 0.15; }
+          }
+          emit(s4, 0, last, tt); tr.stop = 'MID';
+        }
+      }
+    }
+  }
+  tr.count = G.nv - tr.start; tr.nh = G.nh - tr.h0; tr.nr = G.nr - tr.r0;
+  return tr;
+}
+
+/* aerogel n = 1.03, proximity gap 20 cm; photons refracted into the gas, straight to the sensor cylinder */
+const BG_THR = 1 / Math.sqrt(RICH_N * RICH_N - 1);            // βγ threshold ≈ 4.05
+let rayAll = false;
+function cherenkov(st, s, t, beta, tr, o) {
+  const cth = 1 / (RICH_N * beta); if (cth >= 1) return;
+  tr.rich = true;
+  const sth = RICH_N * Math.sqrt(1 - cth * cth); if (sth >= 1) return;     // Snell: sinθ_gas = n sinθ_c
+  const cg = Math.sqrt(1 - sth * sth), npe = poisson(22 * (1 - cth * cth) / (1 - 1 / (RICH_N * RICH_N)));
+  const e = [0, 0, 0, 0]; posAt(st, s + RICH_T / 2, e);
+  const c = Math.hypot(1, st.sh), d = [Math.cos(e[3]) / c, Math.sin(e[3]) / c, st.sh / c];
+  const u = [-Math.sin(e[3]), Math.cos(e[3]), 0], w = [d[1] * u[2] - d[2] * u[1], d[2] * u[0] - d[0] * u[2], d[0] * u[1] - d[1] * u[0]];
+  for (let i = 0; i < npe && G.nr < MAXR; i++) {
+    const ph = TWO_PI * rnd(), a = sth * Math.cos(ph), b = sth * Math.sin(ph);
+    const g = [0, 1, 2].map(j => cg * d[j] + a * u[j] + b * w[j]);
+    const A = g[0] * g[0] + g[1] * g[1], B = e[0] * g[0] + e[1] * g[1], C = e[0] * e[0] + e[1] * e[1] - RICH_PD * RICH_PD;
+    const L = (-B + Math.sqrt(B * B - A * C)) / A, h = [0, 1, 2].map(j => e[j] + g[j] * L);
+    if (!(Math.abs(h[2]) < RICH_HL)) continue;
+    G.rPos.set(h, G.nr * 3); G.rT[G.nr] = t + L; G.nr++;
+    if ((rayAll || o.sig) && G.nray < MAXRAY) { G.rayPos.set([e[0], e[1], e[2], ...h], G.nray * 6); G.rayT[G.nray * 2] = t; G.rayT[G.nray * 2 + 1] = t + L; G.nray++; }
+  }
+}
+
+/* ---------------- signals ---------------- */
+const M = { D0: 1.86484, JPSI: 3.0969, X: 3.87165, XICC: 3.6216, XIC: 2.46771, XI: 1.32171, LAM: 1.115683 };
+const CT = { D0: 122.9e-6, XICC: 76.7e-6, XIC: 135.8e-6, XI: 0.0491, LAM: 0.0789 };   // cτ (m), PDG
+const etaOf = p => Math.asinh(p[3] / Math.hypot(p[1], p[2])), ptOf = p => Math.hypot(p[1], p[2]), magOf = p => Math.hypot(p[1], p[2], p[3]);
+const pick = (lo, hi) => lo + (hi - lo) * rnd();
+const ptHF = (pt0, n) => pt0 * Math.sqrt(Math.pow(1 - rnd(), -1 / n) - 1);              // dN/dp_T² ∝ (1 + p_T²/p0²)^-(n+1)
+const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+
+const SIGNALS = {
+  none: { name: 'None (minimum bias)' },
+  xicc: { name: 'Ξcc⁺⁺ → Ξc⁺π⁺ (strangeness tracking)', tex: 'Ξcc⁺⁺ → Ξc⁺ π⁺, Ξc⁺ → Ξ⁻ π⁺ π⁺, Ξ⁻ → Λ π⁻, Λ → p π⁻' },
+  ddbar: { name: 'D⁰ D̄⁰ pair → Kπ Kπ', tex: 'D⁰ → K⁻π⁺ and D̄⁰ → K⁺π⁻' },
+  jpsi: { name: 'J/ψ → μ⁺μ⁻ (MID)', tex: 'J/ψ → μ⁺μ⁻' },
+  x3872: { name: 'χc1(3872) → J/ψ π⁺π⁻', tex: 'χc1(3872) → J/ψ π⁺π⁻, J/ψ → μ⁺μ⁻' },
+  dilep: { name: 'Thermal e⁺e⁻ (RICH)', tex: 'γ* → e⁺e⁻' },
+};
+// each generator returns { parts: [[sp, q, p4, vertex, t0, opts]], neutr: [[a, b, t0, t1]], sv: [[label, pos, from]], note } or null if outside acceptance
+const GEN = {
+  jpsi(PV) {
+    const P = fourMom(M.JPSI, ptHF(4.2, 3.5), pick(-1.1, 1.1), TWO_PI * rnd()), d = twoBody(P, M.JPSI, SP[MU].m, SP[MU].m);
+    if (d.some(p => Math.abs(etaOf(p)) > 1.2 || magOf(p) < 1.7)) return null;
+    return { parts: d.map((p, i) => [MU, i ? -1 : 1, p, PV, 0]), neutr: [], sv: [], pt: ptOf(P), need: 'mid', note: `J/ψ pT = ${ptOf(P).toFixed(1)} GeV/c` };
+  },
+  x3872(PV) {
+    const P = fourMom(M.X, 3 + ptHF(5, 3.5), pick(-1.0, 1.0), TWO_PI * rnd());
+    const mpp = pick(0.60, M.X - M.JPSI - 0.001), [J, R] = twoBody(P, M.X, M.JPSI, mpp), mu = twoBody(J, M.JPSI, SP[MU].m, SP[MU].m), pi = twoBody(R, mpp, SP[PI].m, SP[PI].m);
+    if (mu.some(p => Math.abs(etaOf(p)) > 1.2 || magOf(p) < 1.7) || pi.some(p => Math.abs(etaOf(p)) > 1.9 || ptOf(p) < 0.12)) return null;
+    return { parts: [...mu.map((p, i) => [MU, i ? -1 : 1, p, PV, 0]), ...pi.map((p, i) => [PI, i ? -1 : 1, p, PV, 0])], neutr: [], sv: [], pt: ptOf(P), need: 'mid', note: `χc1(3872) pT = ${ptOf(P).toFixed(1)} GeV/c` };
+  },
+  dilep(PV) {
+    const m = 1.0 - 0.45 * Math.log(1 - rnd() * 0.97), P = fourMom(m, ptHF(2.2, 4), pick(-0.6, 0.6), TWO_PI * rnd()), d = twoBody(P, m, SP[EL].m, SP[EL].m);
+    if (d.some(p => Math.abs(etaOf(p)) > 0.78 || ptOf(p) < 0.35)) return null;
+    return { parts: d.map((p, i) => [EL, i ? -1 : 1, p, PV, 0]), neutr: [], sv: [], pt: ptOf(P), note: `M(ee) = ${m.toFixed(2)} GeV/c², pT = ${ptOf(P).toFixed(1)} GeV/c` };
+  },
+  ddbar(PV) {
+    const phi = TWO_PI * rnd(), y = pick(-1.2, 1.2), out = { parts: [], neutr: [], sv: [], L: [] };
+    for (const s of [1, -1]) {
+      const P = fourMom(M.D0, 1.5 + ptHF(3, 3), s > 0 ? y : clamp(y + 1.1 * gauss(), -1.7, 1.7), s > 0 ? phi : phi + Math.PI + 0.35 * gauss());
+      const V = fly(PV, P, M.D0, CT.D0), d = twoBody(P, M.D0, SP[KA].m, SP[PI].m), t = dist(PV, V) * P[0] / magOf(P);
+      if (d.some(p => Math.abs(etaOf(p)) > 1.95 || ptOf(p) < 0.25)) return null;
+      out.parts.push([KA, -s, d[0], V, t], [PI, s, d[1], V, t]);
+      out.neutr.push([PV, V, 0, t]); out.sv.push([s > 0 ? 'D⁰' : 'D̄⁰', V, PV]); out.L.push(dist(PV, V)); out['p' + s] = P;
+    }
+    let dphi = Math.abs(Math.atan2(out.p1[2], out.p1[1]) - Math.atan2(out['p-1'][2], out['p-1'][1])); if (dphi > Math.PI) dphi = TWO_PI - dphi;
+    out.note = `pT = ${ptOf(out.p1).toFixed(1)} / ${ptOf(out['p-1']).toFixed(1)} GeV/c, Δφ = ${(dphi / Math.PI).toFixed(2)}π`;
+    return out;
+  },
+  xicc(PV) {
+    const P = fourMom(M.XICC, pick(4, 11), pick(-1.0, 1.0), TWO_PI * rnd()), V1 = fly(PV, P, M.XICC, CT.XICC), t1 = dist(PV, V1) * P[0] / magOf(P);
+    const [C, p1] = twoBody(P, M.XICC, M.XIC, SP[PI].m), V2 = fly(V1, C, M.XIC, CT.XIC), t2 = t1 + dist(V1, V2) * C[0] / magOf(C);
+    const [p2, p3, Xm] = threeBody(C, M.XIC, SP[PI].m, SP[PI].m, M.XI);
+    // Ξ⁻ is charged: traced through the pixel layers until it decays
+    const sDec = ptOf(Xm) / M.XI * CT.XI * -Math.log(rnd() + 1e-12);
+    const st = { x: V2[0], y: V2[1], z: V2[2], a: Math.atan2(Xm[2], Xm[1]), k: 0.29979 * BFIELD / ptOf(Xm), sh: Xm[3] / ptOf(Xm) };
+    const e = posAt(st, sDec, [0, 0, 0, 0]), V3 = [e[0], e[1], e[2]], r3 = Math.hypot(e[0], e[1]);
+    if (r3 < 0.026 || r3 > 0.40) return null;                 // at least the three VD layers on the Ξ⁻
+    const Xd = [Xm[0], ptOf(Xm) * Math.cos(e[3]), ptOf(Xm) * Math.sin(e[3]), Xm[3]], t3 = t2 + sDec * Xm[0] / ptOf(Xm);
+    const [Lm, p4] = twoBody(Xd, M.XI, M.LAM, SP[PI].m), V4 = fly(V3, Lm, M.LAM, CT.LAM), t4 = t3 + dist(V3, V4) * Lm[0] / magOf(Lm);
+    if (Math.hypot(V4[0], V4[1]) > 0.44 || Math.abs(V4[2]) > 0.6) return null;
+    const [pr, p5] = twoBody(Lm, M.LAM, SP[PR].m, SP[PI].m);
+    if ([p1, p2, p3, p4, pr, p5].some(p => Math.abs(etaOf(p)) > 1.9 || ptOf(p) < 0.12)) return null;
+    return {
+      parts: [[PI, 1, p1, V1, t1], [PI, 1, p2, V2, t2], [PI, 1, p3, V2, t2], [XI, -1, Xm, V2, t2, { sDec }], [PI, -1, p4, V3, t3], [PR, 1, pr, V4, t4], [PI, -1, p5, V4, t4]],
+      neutr: [[PV, V1, 0, t1], [V1, V2, t1, t2], [V3, V4, t3, t4]],
+      sv: [['Ξcc⁺⁺', V1, PV], ['Ξc⁺', V2, V1], ['Ξ⁻', V3, V2], ['Λ', V4, V3]], pt: ptOf(P),
+      note: `Ξcc⁺⁺ pT = ${ptOf(P).toFixed(1)} GeV/c; Ξ⁻ decays at r = ${(r3 * 100).toFixed(1)} cm, after ${BARREL.filter(L => (L.sys === 'VD' || L.sys === 'ML') && L.r < r3).length} pixel layers`,
+    };
+  },
+};
+
+/* ---------------- event ---------------- */
+// dN/dη shape beyond the central plateau (after ALICE, PLB 772 (2017) 567)
+const fShape = e => { const a = Math.abs(e); return a < 2.5 ? 1 : Math.exp(-((a - 2.5) ** 2) / 8); };
+const ETA_GEN = 3.0;
+function sampleEta() { for (;;) { const e = ETA_GEN * (2 * rnd() - 1); if (rnd() < fShape(e)) return e; } }
+// conversion material: [r, x/X0]
+const MAT = [[BP_R, 0.003], ...BARREL.filter(L => L.sys !== 'oTOF').map(L => [L.r, L.sys === 'VD' ? 0.001 : L.sys === 'iTOF' ? 0.02 : 0.01])];
+
+function generateEvent({ sysKey, cent, sig, B }) {
+  BFIELD = B;
+  G.nv = G.nh = G.nr = G.nray = 0;
+  const S_ = SYSTEMS[sysKey], gl = glauber(S_, cent), { npart, ncoll, psi2, isPP } = gl;
+  const PV = [0, 0, clamp(0.045 * gauss(), -0.14, 0.14)], trks = [];
+  const v2 = isPP ? 0 : Math.min(0.23 * gl.eps2, 0.2);
+  // two-component dN/dη, ≈ 2000 for 0–5% Pb–Pb
+  let dndeta = 5.2 * Math.pow(S_.rs / 5.36, 0.21) * (0.88 * npart / 2 + 0.12 * ncoll) * (isPP ? -Math.log(rnd() + 1e-3) * 0.9 + 0.25 : 1 + 0.04 * gauss());
+  const x = clamp(npart / 300, 0, 1), th = [0.24 + 0.04 * x, 0.36 + 0.09 * x, 0.46 + 0.23 * x];    // radial flow: mean pT = 2θ
+  const samplePt = k => clamp(rnd() < 0.965 ? -th[k] * Math.log((rnd() + 1e-9) * (rnd() + 1e-9)) : 1.5 * Math.pow(rnd() + 1e-9, -1 / 4.6), 0.03, 40);
+  const flowPhi = pt => { const w = Math.min(v2 * Math.min(pt / 0.7, 2.6), 0.3); let f; do { f = TWO_PI * rnd(); } while (rnd() * (1 + 2 * w) > 1 + 2 * w * Math.cos(2 * (f - psi2))); return f; };
+  rayAll = dndeta < 60; [stepL, stepA] = [0.10, 0.05];
+
+  // signal first, so it always fits in the buffers; retried until in acceptance
+  let S = null, tries = 0;
+  if (GEN[sig]) {
+    for (; tries < 20000 && !S; tries++) {
+      S = GEN[sig](PV);
+      if (!S) continue;
+      const m0 = [G.nv, G.nh, G.nr, G.nray];
+      S.trks = S.parts.map(([sp, q, p, v, t, o]) => trace(sp, q, p, v, t, { sig: true, ...o }));
+      if (S.need === 'mid' && S.trks.some(t => t.sp === MU && t.mid < 2)) { [G.nv, G.nh, G.nr, G.nray] = m0; S = null; }
+    }
+    if (S) trks.push(...S.trks);
+  }
+  const nSig = trks.length, vSig = G.nv;
+  if (dndeta > 400) [stepL, stepA] = [0.22, 0.14];
+
+  const mean = dndeta * 2 * (2.5 + (() => { let s = 0; for (let i = 0; i < 20; i++) s += fShape(2.5 + (i + 0.5) * 0.025) * 0.025; return s; })());
+  const nCh = poisson(mean);
+  for (let i = 0; i < nCh && G.nv < MAXV - 400; i++) {
+    const u = rnd(), sp = u < 0.83 ? PI : u < 0.955 ? KA : PR, pt = samplePt(sp), eta = sampleEta() + (S_.yb || 0), phi = flowPhi(pt);
+    const pz = pt * Math.sinh(eta), p4 = [Math.hypot(SP[sp].m, pt, pz), pt * Math.cos(phi), pt * Math.sin(phi), pz];
+    trks.push(trace(sp, rnd() < 0.5 ? 1 : -1, p4, PV, 0));
+  }
+  // photon conversions in the tracker material (|η| < 1.5)
+  let nConv = 0;
+  const nGam = poisson(dndeta * 3);
+  for (let i = 0; i < nGam; i++) {
+    const eta = pick(-1.5, 1.5), phi = TWO_PI * rnd(), ch = Math.cosh(eta);
+    for (const [r, xx] of MAT) {
+      if (rnd() > 1 - Math.exp(-7 / 9 * xx * ch)) continue;
+      const pt = clamp(-0.16 * Math.log((rnd() + 1e-9) * (rnd() + 1e-9)), 0.04, 10), V = [r * Math.cos(phi), r * Math.sin(phi), PV[2] + r * Math.sinh(eta)], f = pick(0.1, 0.9);
+      if (Math.abs(V[2]) > 1.32) break;
+      for (const [q, g] of [[1, f], [-1, 1 - f]]) { const e = pt * g, pz = e * Math.sinh(eta); trks.push(Object.assign(trace(EL, q, [Math.hypot(e, pz), e * Math.cos(phi), e * Math.sin(phi), pz], V, r * ch), { conv: true })); }
+      nConv++; break;
+    }
+  }
+  const ue = trks.slice(nSig), n = f => trks.filter(f).length;
+  return {
+    sys: S_, sysKey, B, NA: NUCLEI[S_.A], NB: NUCLEI[S_.B], ...gl, v2, PV, sig, S, tries, trks, nSig, vSig, ue, dndeta, nConv,
+    nTrk: n(t => Math.abs(t.eta) < 2.5 && t.nsi >= 4), nITOF: n(t => t.iTOF), nOTOF: n(t => t.oTOF), nRICH: n(t => t.nr > 0), nGamma: G.nr, nMID: n(t => t.mid === 2),
+    maxPath: Math.min(6.5, trks.reduce((a, t) => Math.max(a, t.stop === 'looper' ? 0 : t.tEnd), 2)),
+  };
+}
+/* ==== PHYSICS END ==== */
+
+/* ================= display ================= */
+const V_NUC = 1.6, T0 = 0.55, V_TRK = 2.8;                    // animation constants
+const S0 = 0.3 / 6.38, MAG0 = S0 / 1e-15;                     // nuclei magnification (slider): 1 = true size
+let S = 1e-15;
+
+/* ---------------- renderer ---------------- */
+let renderer;
+try {
+  renderer = new THREE.WebGPURenderer({ antialias: true });
+  await renderer.init();
+} catch (e) { fail('Could not start a WebGPU or WebGL2 renderer in this browser.'); throw e; }
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.setClearColor(0x060a13, 1);
+app.prepend(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.fog = new THREE.Fog(0x060a13, 30, 56);
+const camera = new THREE.PerspectiveCamera(38, innerWidth / innerHeight, 0.01, 200);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true; controls.dampingFactor = 0.08;
+controls.minDistance = 0.002; controls.maxDistance = 45;
+controls.autoRotateSpeed = 0.5; controls.autoRotate = true;
+
+scene.add(new THREE.HemisphereLight(0xbfd2ff, 0x1a1408, 1.4));
+const sun = new THREE.DirectionalLight(0xffffff, 2.2); sun.position.set(3, 5, 4); scene.add(sun);
+
+/* ---------------- uniforms ---------------- */
+const uT = uniform(0), uFire = uniform(0), uLight = uniform(0);
+const uCut = uniform(1);                                      // quadrant x > 0, y > 0 of the outer systems removed
+const uUE = uniform(1);                                       // underlying-event brightness (multiplicity, dimming)
+const uHit = uniform(1), uPh = uniform(0.9);
+const uNear = uniform(0);                                     // 1 when the camera is inside the vertex detector: everything else fades
+const farFade = mix(float(1), float(0.03), uNear);
+const themed = [];
+const cutMask = () => float(1).sub(step(0.001, positionWorld.x).mul(step(0.001, positionWorld.y)).mul(uCut));
+
+/* ---------------- detector ---------------- */
+const det = new THREE.Group(), outer = new THREE.Group(), cutG = new THREE.Group(), sect = new THREE.Group();
+scene.add(det, sect); det.add(outer, cutG); sect.visible = false;
+
+function shellMat(hex, rim, base, cut = false, vd = false) {              // curved surfaces: bright at grazing angles
+  const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
+  const f = float(1).sub(abs(dot(normalView, positionViewDirection))).pow(3);
+  m.colorNode = color(hex).mul(mix(float(1), float(0.6), uLight));
+  const o = f.mul(rim).add(base).mul(mix(float(1), float(1.6), uLight));
+  m.opacityNode = cut ? o.mul(cutMask()).mul(farFade) : vd ? o : o.mul(farFade);
+  themed.push(m); return m;
+}
+function faceMat(hex, op, cut = false) {                      // flat faces: constant opacity
+  const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
+  m.colorNode = color(hex).mul(mix(float(1), float(0.6), uLight));
+  const o = float(op).mul(mix(float(1), float(1.8), uLight));
+  m.opacityNode = (cut ? o.mul(cutMask()) : o).mul(farFade);
+  themed.push(m); return m;
+}
+const lineMats = [];
+function lineMat(hex, op, cut = false, vd = false) {
+  const m = new THREE.LineBasicNodeMaterial({ transparent: true, depthWrite: false });
+  const u = uniform(new THREE.Color(hex)), o = uniform(op);
+  m.colorNode = u; m.opacityNode = vd ? o : (cut ? o.mul(cutMask()) : o).mul(farFade);
+  lineMats.push({ u, o, base: new THREE.Color(hex), op }); return m;
+}
+function cyl(r, hl, mat, sides = 96, z0 = 0, parent = det) {
+  const g = new THREE.CylinderGeometry(r, r, 2 * hl, sides, 1, true);
+  g.rotateX(Math.PI / 2); g.translate(0, 0, z0);
+  const m = new THREE.Mesh(g, mat); parent.add(m); return m;
+}
+function ring(r0, r1, z, mat, sides = 96, parent = det) {
+  const g = new THREE.RingGeometry(r0, r1, sides, 1); g.translate(0, 0, z);
+  const m = new THREE.Mesh(g, mat); parent.add(m); return m;
+}
+function segs(v, mat, parent = det) {
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
+  const l = new THREE.LineSegments(g, mat); parent.add(l); return l;
+}
+function tris(v, mat, parent = det) {
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.computeVertexNormals();
+  const m = new THREE.Mesh(g, mat); parent.add(m); return m;
+}
+function ringV(v, r, z, n, a0 = 0, a1 = TWO_PI) {
+  for (let i = 0; i < n; i++) {
+    const p0 = a0 + i / n * (a1 - a0), p1 = a0 + (i + 1) / n * (a1 - a0);
+    v.push(r * Math.cos(p0), r * Math.sin(p0), z, r * Math.cos(p1), r * Math.sin(p1), z);
+  }
+  return v;
+}
+function axV(v, r, hl, n, rot = 0) { for (let i = 0; i < n; i++) { const a = rot + i / n * TWO_PI, x = r * Math.cos(a), y = r * Math.sin(a); v.push(x, y, -hl, x, y, hl); } return v; }
+const quad = (a, b, c, d) => [...a, ...b, ...c, ...a, ...c, ...d];
+const loop = (a, b, c, d) => [...a, ...b, ...b, ...c, ...c, ...d, ...d, ...a];
+
+const C = { pipe: '#8796b1', vd: '#ffb24a', ml: '#5fd3c6', ot: '#7aa2ff', itof: '#ff7ad9', tof: '#ff7ad9', rich: '#ff9d4d', mag: '#c44a3a', coil: '#ff5a44', abs: '#8fa0b8', mid: '#7fd1a8' };
+const hx = c => new THREE.Color(c).getHex();
+
+// --- beam line & pipe
+segs([0, 0, -12, 0, 0, 12], lineMat(0x8796b1, 0.3), scene);
+cyl(BP_R, BP_HL, shellMat(C.pipe, 0.22, 0.008), 40);
+segs(ringV(ringV([], BP_R, -BP_HL, 40), BP_R, BP_HL, 40), lineMat(0x8796b1, 0.35));
+
+// --- vertex detector: three layers in four petals (iris), closed at r = 5 mm
+{
+  const mL = lineMat(hx(C.vd), 0.55, false, true), mS = shellMat(C.vd, 0.12, 0.008, false, true), v = [];
+  for (const L of BARREL.filter(l => l.sys === 'VD')) {
+    cyl(L.r, L.hl, mS, 64);
+    for (let p = 0; p < 4; p++) {                             // petal boundaries: 4° gaps
+      const a0 = (45 + p * 90 + 2) * D2R, a1 = (45 + p * 90 + 88) * D2R;
+      for (const z of [-L.hl, 0, L.hl]) ringV(v, L.r, z, 20, a0, a1);
+      for (const a of [a0, a1]) v.push(L.r * Math.cos(a), L.r * Math.sin(a), -L.hl, L.r * Math.cos(a), L.r * Math.sin(a), L.hl);
+    }
+  }
+  segs(v, mL);
+}
+// --- middle layers, iTOF, outer tracker (staves in the OT)
+const NSTAVE = { L7: 21, L8: 32, L9: 42, L10: 56 };           // in φ, per half barrel
+for (const L of BARREL) {
+  if (L.sys === 'VD' || L.sys === 'oTOF') continue;
+  const c = L.sys === 'ML' ? C.ml : L.sys === 'OT' ? C.ot : C.itof;
+  cyl(L.r, L.hl, shellMat(c, L.sys === 'OT' ? 0.20 : 0.24, 0.006), 96);
+  const v = ringV(ringV([], L.r, -L.hl, 96), L.r, L.hl, 96);
+  if (L.hl > 1) ringV(v, L.r, 0, 96);
+  segs(v, lineMat(hx(c), L.sys === 'OT' ? 0.34 : 0.42));
+  if (NSTAVE[L.name]) segs(axV([], L.r, L.hl, NSTAVE[L.name]), lineMat(hx(c), 0.11));
+}
+// --- tracker disks: 14 vertical module columns on the OT disks, two halves
+for (const s of [-1, 1]) for (const D of DISKS) {
+  const c = D.sys === 'ML' ? C.ml : C.ot, z = s * D.z, v = ringV(ringV([], D.r0, z, 64), D.r1, z, 96), w = [];
+  const nc = D.sys === 'OT' ? 14 : 8;
+  for (let i = 1; i < nc; i++) {
+    const x = -D.r1 + 2 * D.r1 * i / nc, y1 = Math.sqrt(D.r1 * D.r1 - x * x), y0 = Math.abs(x) < D.r0 ? Math.sqrt(D.r0 * D.r0 - x * x) : 0;
+    for (const u of [-1, 1]) w.push(x, u * y0, z, x, u * y1, z);
+  }
+  segs(v, lineMat(hx(c), 0.42)); segs(w, lineMat(hx(c), 0.13));
+  ring(D.r0, D.r1, z, faceMat(c, 0.03));
+}
+// --- outer TOF
+{
+  const mS = shellMat(C.tof, 0.16, 0.004, true); cyl(OTOF_R0, OTOF_HL, mS); cyl(OTOF_R1, OTOF_HL, mS);
+  const v = []; for (const z of [-OTOF_HL, OTOF_HL]) { ringV(v, OTOF_R0, z, 120); ringV(v, OTOF_R1, z, 120); }
+  segs(v, lineMat(hx(C.tof), 0.34, true)); segs(axV([], OTOF_R0, OTOF_HL, 62), lineMat(hx(C.tof), 0.05, true));
+  for (const z of [-OTOF_HL, OTOF_HL]) ring(OTOF_R0, OTOF_R1, z, faceMat(C.tof, 0.06, true), 120);
+}
+// --- RICH barrel: aerogel (inner) and SiPM plane, |η| < 0.8
+{
+  const mS = shellMat(C.rich, 0.22, 0.012, true);
+  for (const r of [RICH_R0, RICH_PD, RICH_R1]) cyl(r, RICH_HL, mS, 108);
+  const v = [], w = [];
+  for (const z of [-RICH_HL, RICH_HL]) { for (const r of [RICH_R0, RICH_PD, RICH_R1]) ringV(v, r, z, 108); ring(RICH_R0, RICH_R1, z, faceMat(C.rich, 0.05, true), 108); }
+  axV(w, RICH_PD, RICH_HL, 36); for (let i = 1; i < 10; i++) ringV(w, RICH_PD, -RICH_HL + i * 0.2, 108);
+  segs(v, lineMat(hx(C.rich), 0.42, true)); segs(w, lineMat(hx(C.rich), 0.12, true));
+}
+// --- solenoid: cryostat and coil
+{
+  const mS = shellMat(C.mag, 0.26, 0.008, true); cyl(CRYO_R0, CRYO_HL, mS, 120, 0, outer); cyl(CRYO_R1, CRYO_HL, mS, 120, 0, outer);
+  const cS = shellMat(C.coil, 0.30, 0.014, true); cyl(COIL_R0, COIL_HL, cS, 120, 0, outer); cyl(COIL_R1, COIL_HL, cS, 120, 0, outer);
+  const v = [], w = [];
+  for (const s of [-1, 1]) {
+    ringV(v, CRYO_R0, s * CRYO_HL, 120); ringV(v, CRYO_R1, s * CRYO_HL, 120); ring(CRYO_R0, CRYO_R1, s * CRYO_HL, faceMat(C.mag, 0.05, true), 120, outer);
+    ringV(w, COIL_R0, s * COIL_HL, 120); ringV(w, COIL_R1, s * COIL_HL, 120);
+  }
+  segs(v, lineMat(hx(C.mag), 0.45, true), outer); segs(w, lineMat(hx(C.coil), 0.3, true), outer);
+}
+// --- iron absorber (flux return), 9 sectors in z
+{
+  const mS = shellMat(C.abs, 0.16, 0.006, true); cyl(ABS_R0, ABS_HL, mS, 128, 0, outer); cyl(ABS_R1, ABS_HL, mS, 128, 0, outer);
+  const v = [], w = [];
+  for (const s of [-1, 1]) { ringV(v, ABS_R0, s * ABS_HL, 128); ringV(v, ABS_R1, s * ABS_HL, 128); ring(ABS_R0, ABS_R1, s * ABS_HL, faceMat(C.abs, 0.045, true), 128, outer); }
+  for (let i = 1; i < ABS_NZ; i++) ringV(w, ABS_R1, -ABS_HL + 2 * ABS_HL * i / ABS_NZ, 128);
+  segs(v, lineMat(hx(C.abs), 0.36, true), outer); segs(w, lineMat(hx(C.abs), 0.12, true), outer);
+}
+// --- MID: two layers of scintillator-bar chambers, 16 flat sectors × 10 in z
+{
+  const v = [], f = [], dz = 2 * MID_HL / MID_NZ;
+  for (const R of MID_R) for (let k = 0; k < MID_NPHI; k++) {
+    const a = k / MID_NPHI * TWO_PI, h = R * Math.tan(Math.PI / MID_NPHI) * 0.97, c = Math.cos(a), s = Math.sin(a);
+    const P = (t, z) => [R * c - t * s, R * s + t * c, z];
+    for (let j = 0; j < MID_NZ; j++) {
+      const z0 = -MID_HL + j * dz + 0.01, z1 = z0 + dz - 0.02, q = [P(-h, z0), P(h, z0), P(h, z1), P(-h, z1)];
+      v.push(...loop(...q)); f.push(...quad(...q));
+    }
+  }
+  segs(v, lineMat(hx(C.mid), 0.15, true), outer); tris(f, faceMat(C.mid, 0.008, true), outer);
+}
+// --- cut faces at φ = 0 and 90°
+{
+  const face = (r0, r1, hl, c, op, par) => {
+    for (const [ux, uy] of [[1, 0], [0, 1]]) {
+      const q = [[r0 * ux, r0 * uy, -hl], [r1 * ux, r1 * uy, -hl], [r1 * ux, r1 * uy, hl], [r0 * ux, r0 * uy, hl]];
+      tris(quad(...q), faceMat(c, op), par); segs(loop(...q), lineMat(hx(c), 0.5), par);
+    }
+  };
+  const cutOut = new THREE.Group(); cutG.add(cutOut); cutG.userData.outer = cutOut;
+  face(OTOF_R0, OTOF_R1, OTOF_HL, C.tof, 0.10, cutG); face(RICH_R0, RICH_R1, RICH_HL, C.rich, 0.10, cutG);
+  face(CRYO_R0, CRYO_R1, CRYO_HL, C.mag, 0.07, cutOut); face(COIL_R0, COIL_R1, COIL_HL, C.coil, 0.16, cutOut); face(ABS_R0, ABS_R1, ABS_HL, C.abs, 0.06, cutOut);
+}
+
+/* ---------------- r–z layout (same content and colours as the Feb 2026 longitudinal cross section), drawn in the plane x = 0 ---------------- */
+const ETA_LBL = [];
+{
+  const fill = (y0, y1, hl, c, op) => {
+    const q = [[0, y0, -hl], [0, y1, -hl], [0, y1, hl], [0, y0, hl]];
+    const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide });
+    m.colorNode = color(c); m.opacityNode = mix(float(op), float(Math.min(1, op * 1.5)), uLight);
+    const o = tris(quad(...q), m, sect); o.renderOrder = -5;
+  };
+  fill(0, TRK_ENV_R, TRK_ENV_HL, '#d8c93a', 0.16);
+  fill(OTOF_R0, OTOF_R1, OTOF_HL, '#ff5af0', 0.50);
+  fill(RICH_R0, RICH_R1, RICH_HL, '#ff8a1f', 0.45);
+  fill(CRYO_R0, CRYO_R1, CRYO_HL, '#e0402f', 0.34); fill(COIL_R0, COIL_R1, COIL_HL, '#a01408', 0.75);
+  fill(ABS_R0, ABS_R1, ABS_HL, '#8d97a8', 0.36);
+  // sensitive layers as thin filled strips, so they read at any zoom
+  for (const L of BARREL) if (L.sys !== 'oTOF') { const t = L.sys === 'VD' ? 0.0006 : 0.004; fill(L.r - t, L.r + t, L.hl, L.sys === 'iTOF' ? '#ff5af0' : '#f2f5fb', 0.95); }
+  const d = []; for (const s of [-1, 1]) for (const D of DISKS) { const z = s * D.z, t = 0.005; d.push(...quad([0, D.r0, z - t], [0, D.r1, z - t], [0, D.r1, z + t], [0, D.r0, z + t])); }
+  const strip = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide }); strip.colorNode = mix(color('#f2f5fb'), color('#172033'), uLight);
+  tris(d, strip, sect);
+  for (const L of BARREL) if (L.sys !== 'oTOF' && L.sys !== 'iTOF') { const t = L.sys === 'VD' ? 0.0007 : 0.0045; tris(quad([0.001, L.r - t, -L.hl], [0.001, L.r + t, -L.hl], [0.001, L.r + t, L.hl], [0.001, L.r - t, L.hl]), strip, sect); }
+  for (const R of MID_R) fill(R - 0.008, R + 0.008, MID_HL, '#4fd08c', 0.95);
+  fill(BP_R - 0.003, BP_R + 0.003, BP_HL, '#4f7dff', 0.95);
+  // η lines and axes
+  const zm = 6.5, ym = 3.5, e = [], g = [];
+  for (let i = -8; i <= 8; i++) {
+    const eta = i / 2, k = Math.sinh(Math.abs(eta)), z = Math.min(zm, ym * k), y = k ? z / k : ym;
+    e.push(0, 0, 0, 0, Math.min(y, ym), Math.sign(eta) * z);
+    if (Math.abs(eta) <= 3) ETA_LBL.push([eta, [0, Math.min(y, ym) * 1.015 + 0.02, Math.sign(eta) * z * (z === zm ? 1.02 : 1)]]);
+  }
+  for (let z = -6; z <= 6; z++) g.push(0, 0, z, 0, ym, z);
+  for (let y = 0; y <= 3.5; y += 0.5) g.push(0, y, -zm, 0, y, zm);
+  segs(e, lineMat(0x9fb0cc, 0.55), sect); segs(g, lineMat(0x8796b1, 0.14), sect);
+}
+
+/* ---------------- nuclei (instanced nucleons) ---------------- */
+const NUC = 420;
+const nucMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 14, 10), new THREE.MeshStandardNodeMaterial({ roughness: 0.4, metalness: 0.15 }), NUC);
+nucMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+for (let i = 0; i < NUC; i++) nucMesh.setColorAt(i, new THREE.Color(0x9fb2cf));
+nucMesh.frustumCulled = false; nucMesh.count = 0; scene.add(nucMesh);
+
+/* ---------------- fireball ---------------- */
+const fireMat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+{
+  const n = mx_noise_float(positionLocal.mul(3.2).add(vec3(0, 0, time.mul(1.4))));
+  const core = abs(dot(normalView, positionViewDirection)).pow(1.6);
+  fireMat.colorNode = mix(mix(color('#ff4a1c'), color('#fff2cf'), core.add(n.mul(0.35)).clamp(0, 1)).mul(1.7),
+                          mix(color('#d92e00'), color('#ff9a1f'), core.add(n.mul(0.35)).clamp(0, 1)), uLight);
+  fireMat.opacityNode = uFire.mul(core.mul(0.85).add(0.12)).mul(n.mul(0.45).add(0.8));
+  themed.push(fireMat);
+}
+const fire = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 5), fireMat);
+const fireGroup = new THREE.Group(); fireGroup.add(fire); scene.add(fireGroup);
+
+/* ---------------- tracks (underlying event: lines) ---------------- */
+const dyn = (arr, n) => new THREE.BufferAttribute(arr, n).setUsage(THREE.DynamicDrawUsage);
+const tCol = new Float32Array(MAXV * 3);
+const trkGeo = new THREE.BufferGeometry(), aPos = dyn(G.pos, 3), aPath = dyn(G.path, 1), aCol = dyn(tCol, 3);
+trkGeo.setAttribute('position', aPos); trkGeo.setAttribute('pathT', aPath); trkGeo.setAttribute('tcol', aCol);
+trkGeo.setDrawRange(0, 0);
+const trkMat = new THREE.LineBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+{
+  const pT = attribute('pathT', 'float'), head = exp(uT.sub(pT).max(0).mul(-7)).mul(2.6).add(1);
+  const r = positionLocal.xy.length();
+  const inner = mix(float(1), float(0.45), smoothstep(0.95, 1.5, r));               // full brightness in the tracker and TOF
+  trkMat.colorNode = attribute('tcol', 'vec3').mul(mix(head, float(0.72), uLight));
+  trkMat.opacityNode = step(pT, uT).mul(inner).mul(uUE).mul(mix(float(1), float(0.5), uNear));
+  themed.push(trkMat);
+}
+const tracks = new THREE.LineSegments(trkGeo, trkMat); tracks.frustumCulled = false; scene.add(tracks);
+
+/* ---------------- signal tracks: tubes of constant on-screen width ---------------- */
+const MAXSG = 8000, TS = 5;
+const sPos = new Float32Array(MAXSG * TS * 2 * 3), sNrm = new Float32Array(sPos.length), sCol = new Float32Array(sPos.length), sPath = new Float32Array(sPos.length / 3);
+const sigGeo = new THREE.BufferGeometry(), sAttr = { position: dyn(sPos, 3), normal: dyn(sNrm, 3), tcol: dyn(sCol, 3), pathT: dyn(sPath, 1) };
+for (const [k, a] of Object.entries(sAttr)) sigGeo.setAttribute(k, a);
+{
+  const idx = new Uint32Array(MAXSG * TS * 6);
+  for (let s = 0, o = 0; s < MAXSG; s++) for (let j = 0; j < TS; j++) { const b = s * TS * 2, a0 = b + j, a1 = b + (j + 1) % TS; idx.set([a0, a1, a0 + TS, a1, a1 + TS, a0 + TS], o); o += 6; }
+  sigGeo.setIndex(new THREE.BufferAttribute(idx, 1));
+}
+sigGeo.setDrawRange(0, 0);
+const uW = uniform(0.0013);
+const sigMat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
+{
+  const pT = attribute('pathT', 'float');
+  sigMat.positionNode = positionLocal.add(attribute('normal', 'vec3').mul(cameraPosition.sub(positionLocal).length().mul(uW)));
+  sigMat.colorNode = attribute('tcol', 'vec3').mul(mix(exp(uT.sub(pT).max(0).mul(-5)).mul(1.8).add(1.1), float(0.62), uLight));
+  sigMat.opacityNode = step(pT, uT); sigMat.alphaTest = 0.5;
+}
+const sigMesh = new THREE.Mesh(sigGeo, sigMat); sigMesh.frustumCulled = false; scene.add(sigMesh);
+
+/* ---------------- neutral / short-lived signal legs: dashed ---------------- */
+const dGeo = new THREE.BufferGeometry(), dAttr = { position: dyn(new Float32Array(MAXD * 6), 3), pathT: dyn(new Float32Array(MAXD * 2), 1), dashU: dyn(new Float32Array(MAXD * 2), 1) };
+for (const [k, a] of Object.entries(dAttr)) dGeo.setAttribute(k, a);
+dGeo.setDrawRange(0, 0);
+const dMat = new THREE.LineBasicNodeMaterial({ transparent: true, depthWrite: false });
+dMat.colorNode = mix(color('#fff0b8'), color('#9a6a00'), uLight).mul(mix(float(1.6), float(1), uLight));
+dMat.opacityNode = step(attribute('pathT', 'float'), uT).mul(step(fract(attribute('dashU', 'float')), float(0.6)));
+const dashes = new THREE.LineSegments(dGeo, dMat); dashes.frustumCulled = false; scene.add(dashes);
+
+/* ---------------- hits ---------------- */
+function instHits(geo, N, opNode) {
+  const aT = new THREE.InstancedBufferAttribute(new Float32Array(N), 1).setUsage(THREE.DynamicDrawUsage);
+  const aC = new THREE.InstancedBufferAttribute(new Float32Array(N * 3), 3).setUsage(THREE.DynamicDrawUsage);
+  geo.setAttribute('hitT', aT); geo.setAttribute('hcol', aC);
+  const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }), ht = attribute('hitT', 'float');
+  m.colorNode = attribute('hcol', 'vec3').mul(mix(exp(uT.sub(ht).max(0).mul(-5)).mul(3).add(1.2), float(0.6), uLight));
+  m.opacityNode = step(ht, uT).mul(opNode).mul(mix(float(1), step(positionWorld.xy.length(), 0.03), uNear));
+  themed.push(m);
+  const mesh = new THREE.InstancedMesh(geo, m, N); mesh.count = 0; mesh.frustumCulled = false; mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(mesh);
+  return { mesh, aT, aC };
+}
+const HITS = instHits(new THREE.OctahedronGeometry(1, 0), MAXH, uHit);
+const PHOT = instHits(new THREE.PlaneGeometry(1, 1), MAXR, uPh);                // Cherenkov photons on the SiPM plane
+const rGeo = new THREE.BufferGeometry(), rPosA = dyn(G.rayPos, 3), rTA = dyn(G.rayT, 1);
+rGeo.setAttribute('position', rPosA); rGeo.setAttribute('pathT', rTA); rGeo.setDrawRange(0, 0);
+const rMat = new THREE.LineBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+rMat.colorNode = mix(color('#ffb060'), color('#a04a00'), uLight); rMat.opacityNode = step(attribute('pathT', 'float'), uT).mul(0.30); themed.push(rMat);
+const rays = new THREE.LineSegments(rGeo, rMat); rays.frustumCulled = false; scene.add(rays);
+
+/* ---------------- bloom ---------------- */
+let post = null;
+try {
+  post = new THREE.PostProcessing(renderer);
+  const raw = pass(scene, camera).getTextureNode('output').max(0);
+  const peak = raw.r.max(raw.g).max(raw.b).max(1e-4);                                 // hue-preserving HDR compression: dense events keep their colours
+  const col = vec4(raw.rgb.mul(float(1).sub(exp(peak.mul(-1.5)))).div(peak), 1);
+  post.outputNode = col.add(bloom(col, 0.32, 0.3, 0.35));
+} catch (e) { post = null; }
+
+/* ================= colours ================= */
+const PT_STOPS = [0, 0.4, 1, 2, 4];
+const PT_COLS = ['#3b5bff', '#2fc4e0', '#7be38a', '#ffd166', '#ff5d3a'].map(h => new THREE.Color(h));
+const CH_COLS = { '1': new THREE.Color('#ff7a59'), '-1': new THREE.Color('#4fa3ff') };
+const SP_COLS = ['#7aa2ff', '#ffd166', '#ff6b8b', '#fff07a', '#6dffb2', '#ffffff'].map(h => new THREE.Color(h));
+const SIG_COLS = ['#ff9df0', '#ffd166', '#ff6b5e', '#fff07a', '#6dffb2', '#ffffff'].map(h => new THREE.Color(h));
+const SIG_LIGHT = ['#c2189c', '#b87a00', '#d0301f', '#8a7a00', '#008a4c', '#172033'].map(h => new THREE.Color(h));
+const PID = [['Tracker only', '#53627f'], ['iTOF only', '#b06cff'], ['oTOF', '#ff7ad9'], ['oTOF + RICH ring', '#ff9d4d'], ['MID', '#6dffb2']].map(([n, c]) => [n, new THREE.Color(c)]);
+const tmpC = new THREE.Color();
+function trackColor(tr, mode) {
+  if (mode === 'charge') return CH_COLS[tr.q];
+  if (mode === 'species') return SP_COLS[tr.sp];
+  if (mode === 'pid') return PID[tr.mid === 2 ? 4 : tr.nr > 0 ? 3 : tr.oTOF ? 2 : tr.iTOF ? 1 : 0][1];
+  const p = Math.min(tr.pt, 4);
+  let i = 0; while (i < 3 && p > PT_STOPS[i + 1]) i++;
+  return tmpC.copy(PT_COLS[i]).lerp(PT_COLS[i + 1], (p - PT_STOPS[i]) / (PT_STOPS[i + 1] - PT_STOPS[i]));
+}
+
+let ev = null, evNo = 0, colorMode = 'pt', sysKey = 'PbPb', sigKey = 'xicc', bSel = 1, lightTheme = false, dimUE = true;
+
+function buildSignal() {                                      // tubes from the signal polylines at the start of the track buffer
+  let n = 0;
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), d = new THREE.Vector3(), e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), up = new THREE.Vector3();
+  for (const tr of ev.S?.trks ?? []) {
+    const c = (lightTheme ? SIG_LIGHT : SIG_COLS)[tr.sp];
+    for (let i = tr.start; i < tr.start + tr.count && n < MAXSG; i += 2, n++) {
+      a.fromArray(G.pos, i * 3); b.fromArray(G.pos, i * 3 + 3); d.subVectors(b, a).normalize();
+      up.set(0, 0, 1); if (Math.abs(d.z) > 0.9) up.set(1, 0, 0);
+      e1.crossVectors(d, up).normalize(); e2.crossVectors(d, e1);
+      for (let j = 0; j < TS; j++) {
+        const t = j / TS * TWO_PI, cs = Math.cos(t), sn = Math.sin(t);
+        for (const [k, p, v] of [[0, a, i], [1, b, i + 1]]) {
+          const o = n * TS * 2 + k * TS + j;
+          p.toArray(sPos, o * 3); c.toArray(sCol, o * 3); sPath[o] = G.path[v];
+          sNrm[o * 3] = e1.x * cs + e2.x * sn; sNrm[o * 3 + 1] = e1.y * cs + e2.y * sn; sNrm[o * 3 + 2] = e1.z * cs + e2.z * sn;
+        }
+      }
+    }
+  }
+  sigGeo.setDrawRange(0, n * TS * 6);
+  for (const x of Object.values(sAttr)) x.needsUpdate = true;
+  const N = (ev.S?.neutr ?? []).slice(0, MAXD);
+  N.forEach(([p, q, t0, t1], i) => { dAttr.position.array.set([...p, ...q], i * 6); dAttr.pathT.array.set([t0, t1], i * 2); dAttr.dashU.array.set([0, 6], i * 2); });
+  dGeo.setDrawRange(0, N.length * 2);
+  for (const x of Object.values(dAttr)) x.needsUpdate = true;
+}
+
+function setBrightness() {                                     // additive blending: scale with the number of overlapping tracks
+  const n = ev.trks.length, dim = ev.S && dimUE ? (n > 3000 ? 0.5 : 0.6) : 1;
+  uUE.value = clamp(Math.pow(350 / n, 0.75), 0.05, 0.9) * dim * (lightTheme ? 2 : 1);
+  uHit.value = clamp(Math.pow(300 / n, 0.75), 0.045, 1) * dim * (lightTheme ? 2 : 1);
+  uPh.value = clamp(Math.pow(120 / Math.max(ev.nRICH, 1), 0.5), 0.22, 0.95);
+}
+
+function newEvent() {
+  ev = generateEvent({ sysKey, cent: +$('iCent').value, sig: sigKey, B: bSel });
+  trkGeo.setDrawRange(ev.vSig, G.nv - ev.vSig);
+  // static per-event instance matrices: hits (uniform scale) and photons (tangent plane)
+  const H = HITS.mesh.instanceMatrix.array;
+  for (let i = 0; i < G.nh; i++) { const o = i * 16, s = G.hS[i]; H.fill(0, o, o + 16); H[o] = H[o + 5] = H[o + 10] = s; H[o + 12] = G.hPos[i * 3]; H[o + 13] = G.hPos[i * 3 + 1]; H[o + 14] = G.hPos[i * 3 + 2]; H[o + 15] = 1; }
+  HITS.mesh.count = G.nh; HITS.mesh.instanceMatrix.needsUpdate = true; HITS.aT.array.set(G.hT.subarray(0, G.nh)); HITS.aT.needsUpdate = true;
+  const Q = PHOT.mesh.instanceMatrix.array, w = 0.0085;
+  for (let i = 0; i < G.nr; i++) {
+    const o = i * 16, x = G.rPos[i * 3], y = G.rPos[i * 3 + 1], r = Math.hypot(x, y), c = x / r, s = y / r;
+    Q.set([-s * w, c * w, 0, 0, 0, 0, w, 0, c, s, 0, 0, x, y, G.rPos[i * 3 + 2], 1], o);
+  }
+  PHOT.mesh.count = G.nr; PHOT.mesh.instanceMatrix.needsUpdate = true; PHOT.aT.array.set(G.rT.subarray(0, G.nr)); PHOT.aT.needsUpdate = true;
+  rGeo.setDrawRange(0, G.nray * 2); rPosA.needsUpdate = rTA.needsUpdate = true;
+  nucMesh.count = ev.nucleons.length;
+  aPos.needsUpdate = aPath.needsUpdate = true;
+  evNo++; simT = -1.7; lastPhase = -1;
+  buildSignal(); svLabels(); setBrightness(); recolor(); stats();
+  if (curView === 'vVtx') setView('vVtx', true);
+}
+function recolor() {
+  if (!ev) return;
+  const hC = HITS.aC.array, pC = PHOT.aC.array;
+  for (const tr of ev.trks) {
+    const c = tr.sig ? (lightTheme ? SIG_LIGHT : SIG_COLS)[tr.sp] : trackColor(tr, colorMode), k = tr.sig && !lightTheme ? Math.min(1.5 / uHit.value, 20) : 1, kp = tr.sig && !lightTheme ? 1.5 / uPh.value : 1;
+    if (!tr.sig) for (let i = tr.start; i < tr.start + tr.count; i++) { tCol[i * 3] = c.r; tCol[i * 3 + 1] = c.g; tCol[i * 3 + 2] = c.b; }
+    for (let i = tr.h0; i < tr.h0 + tr.nh; i++) { hC[i * 3] = c.r * k; hC[i * 3 + 1] = c.g * k; hC[i * 3 + 2] = c.b * k; }
+    for (let i = tr.r0; i < tr.r0 + tr.nr; i++) { pC[i * 3] = c.r * kp; pC[i * 3 + 1] = c.g * kp; pC[i * 3 + 2] = c.b * kp; }
+  }
+  aCol.needsUpdate = true; HITS.aC.needsUpdate = true; PHOT.aC.needsUpdate = true;
+  legend();
+}
+
+/* ================= animation ================= */
+let simT = -1.7, paused = false, speed = 3, autoLoop = true;
+const dummy = new THREE.Object3D();
+const cLead = new THREE.Color(0x9fb2cf), cProt = new THREE.Color(0xc8b6ff), cPart = new THREE.Color(0xffb24a), cFlash = new THREE.Color(4, 2.6, 1.2);
+const GVIS = 12;                                              // γ ≈ 2900 for Pb at 5.52 TeV; drawn at 12
+function updateNuclei(t) {
+  const rN = 0.85 * S;
+  ev.nucleons.forEach((n, i) => {
+    const zc = n.side * V_NUC * t;
+    let sc = rN, col = n.prot ? cProt : cLead;
+    if (n.part) {
+      if (t > 0.12) sc = 0;
+      else if (t >= 0) { col = cFlash; sc = rN * 1.3; }
+      else if (t > -0.45) col = tmpC.copy(col).lerp(cPart, Math.min(1, (t + 0.45) / 0.3));
+    } else if (Math.abs(zc) > 12) sc = 0;
+    dummy.position.set(n.p[0] * S, n.p[1] * S, ev.PV[2] + zc + n.p[2] * S / GVIS);
+    dummy.scale.set(sc, sc, sc * 3 / GVIS); dummy.updateMatrix();
+    nucMesh.setMatrixAt(i, dummy.matrix); nucMesh.setColorAt(i, col);
+  });
+  nucMesh.instanceMatrix.needsUpdate = true; nucMesh.instanceColor.needsUpdate = true;
+}
+function updateFire(t) {
+  if (t < 0 || t > 1.1 || ev.npart < 3) { uFire.value = 0; fireGroup.visible = false; return; }
+  fireGroup.visible = true;
+  uFire.value = THREE.MathUtils.smoothstep(t, 0, 0.06) * (1 - THREE.MathUtils.smoothstep(t, 0.45, 1.05)) * Math.min(1, 0.35 + ev.npart / 150);
+  const ve = 0.75, f = S / S0;
+  fireGroup.position.set(ev.mx * S, ev.my * S, ev.PV[2]); fireGroup.rotation.set(0, 0, ev.psi2);
+  fire.scale.set(1.6 * ev.su * S + f * ve * (1 + 2 * ev.v2) * t, 1.6 * ev.sv * S + f * ve * (1 - 2 * ev.v2) * t, f * (0.04 + 1.3 * t) + 1e-15);
+}
+
+const sigText = () => ev.S ? `${SIGNALS[ev.sig].tex}: ${ev.S.note}.` : '';
+const PHASES = [
+  [-0.15, 'Approach', () => `${ev.NA.tag} and ${ev.NB.tag} beams. ${S < 1e-12 ? 'Nuclei at true size: raise Nuclei zoom to see them.' : 'Participants shown amber.'}`],
+  [0.08, 'Impact', () => ev.isPP ? `One inelastic pp collision, dN_ch/dη ≈ ${ev.dndeta.toFixed(0)}. Primary vertex at z = ${(ev.PV[2] * 100).toFixed(1)} cm.` : `b = ${ev.b.toFixed(1)} fm · N_part = ${ev.npart}, N_coll = ${ev.ncoll.toLocaleString()}, σ_NN = ${ev.sys.sig} mb. Primary vertex at z = ${(ev.PV[2] * 100).toFixed(1)} cm.`],
+  [T0 + 0.02, () => ev.npart > 20 ? 'QGP & expansion' : 'Hadronisation', () => ev.npart > 20 ? `Overlap eccentricity ε₂ = ${ev.eps2.toFixed(2)} converts into elliptic flow, v₂ ≈ ${ev.v2.toFixed(3)}.` : `${ev.nTrk} charged tracks in |η| < 2.5.`],
+  [T0 + 0.8 / V_TRK, 'Tracking', () => `11 pixel layers and 2 × 6 disks in B = ${ev.B} T: R[m] = p_T/(0.3·B). First hit 5 mm from the beam. ${sigText()}`],
+  [T0 + 1.35 / V_TRK, 'Time of flight & RICH', () => `${ev.nITOF.toLocaleString()} iTOF and ${ev.nOTOF.toLocaleString()} oTOF tracks; ${ev.nRICH.toLocaleString()} Cherenkov rings, only in |η| < 0.8 in v3b.`],
+  [1e9, 'Absorber & MID', () => `${ev.nMID} track${ev.nMID === 1 ? '' : 's'} with two MID hits behind ≈ 4 λ of iron${ev.S?.need === 'mid' ? ', including the signal μ⁺μ⁻' : ' (punch-through, π/K → μ)'}. ${sigText()}`],
+];
+let lastPhase = -1;
+function phaseUpdate(t) {
+  const i = PHASES.findIndex(p => t < p[0]);
+  if (i === lastPhase) return;
+  lastPhase = i; const nm = PHASES[i][1];
+  $('phaseName').textContent = typeof nm === 'function' ? nm() : nm; $('phaseNote').textContent = PHASES[i][2]();
+}
+const fmtE = rs => (rs >= 10 ? rs.toFixed(0) : rs.toFixed(2)) + ' TeV';
+function stats() {
+  $('eyebrow').textContent = `LHC · ${ev.sys.name} · layout v3b · toy MC`;
+  $('beamLine').innerHTML = `√s${ev.isPP ? '' : '<sub>NN</sub>'} = ${fmtE(ev.sys.rs)} · B = ${ev.B} T · layout v3b (Feb 2026)`;
+  const T = { sEv: '#' + String(evNo).padStart(3, '0'), sCent: ev.isPP ? '—' : ev.c.toFixed(1) + '%', sB: ev.b.toFixed(2), sNp: ev.npart, sNc: ev.ncoll.toLocaleString(), sDn: ev.dndeta.toFixed(0),
+    sNch: ev.nTrk.toLocaleString(), sTof: `${ev.nITOF}/${ev.nOTOF}`, sRich: ev.nRICH.toLocaleString(), sPh: ev.nGamma.toLocaleString(), sMid: ev.nMID, sConv: ev.nConv };
+  for (const [k, v] of Object.entries(T)) $(k).textContent = v;
+  $('sigNote').textContent = ev.sig === 'none' ? '' : ev.S ? 'Embedded: ' + sigText() : 'Signal not found in acceptance for this event.';
+}
+function replay() { simT = -1.7; lastPhase = -1; }
+
+/* ---------------- legend ---------------- */
+function legend() {
+  const el = $('legend'), hex = c => '#' + c.getHexString(THREE.SRGBColorSpace);
+  const key = (n, c) => `<span class="key"><i style="background:${c}"></i>${n}</span>`;
+  if (colorMode === 'pt') el.innerHTML = `<h2>Track p<sub>T</sub> (GeV/c)</h2>
+      <div class="ramp" style="background:linear-gradient(90deg,${PT_COLS.map(hex).join(',')})"></div>
+      <div class="ticks">${PT_STOPS.map((p, i) => `<span style="left:${i * 25}%">${i === 4 ? '≥4' : p}</span>`).join('')}</div>`;
+  else if (colorMode === 'charge') el.innerHTML = `<h2>Track charge</h2><div class="keys">${key('positive', '#ff7a59')}${key('negative', '#4fa3ff')}</div>`;
+  else if (colorMode === 'species') el.innerHTML = `<h2>Species (MC truth)</h2><div class="keys">${SP.slice(0, 4).map((s, i) => key(s.name, hex(SP_COLS[i]))).join('')}</div>`;
+  else el.innerHTML = `<h2>Outermost PID detector</h2><div class="keys">${PID.map(([n, c]) => key(n, hex(c))).join('')}</div>`;
+  if (ev?.S) {
+    const used = [...new Set(ev.S.trks.map(t => t.sp))].sort();
+    el.insertAdjacentHTML('beforeend', `<h2 class="sub">Embedded signal (thick)</h2><div class="keys">${used.map(i => key(i === XI ? 'Ξ⁻' : i === PR ? 'p' : SP[i].name, hex((lightTheme ? SIG_LIGHT : SIG_COLS)[i]))).join('')}${ev.S.neutr.length ? '<span class="key"><i class="dash"></i>parent / neutral</span>' : ''}</div>`);
+  }
+  el.insertAdjacentHTML('beforeend', `<h2 class="sub">Detector</h2><div class="keys">${[['VD', C.vd], ['ML', C.ml], ['OT', C.ot], ['TOF', C.tof], ['RICH', C.rich], ['Magnet', C.mag], ['Iron', C.abs], ['MID', C.mid]].map(([n, c]) => key(n, c)).join('')}</div>`);
+}
+
+/* ---------------- labels ---------------- */
+const mkLabel = (n, sub, p, cls = '') => {
+  const d = document.createElement('div'); d.className = 'lbl ' + cls;
+  d.innerHTML = `<b>${n}</b>${sub ? ' · ' + sub : ''}`; $('labels').appendChild(d);
+  return { d, v: new THREE.Vector3(...p), dmin: 0, dmax: 1e9 };
+};
+const Pc = (r, phd, z) => [r * Math.cos(phd * D2R), r * Math.sin(phd * D2R), z];
+const L3 = (n, sub, p, o = {}) => Object.assign(mkLabel(n, sub, p), o);
+const LABELS = [                                              // dmin / dmax: camera distance window; out: hidden with Magnet + MID
+  L3('MID', '2 layers, |z| < 5 m', Pc(3.08, 100, 3.6), { dmin: 5, out: true }),
+  L3('Absorber', 'iron, 70 cm', Pc(2.85, 135, 5.0), { dmin: 5, out: true }),
+  L3('Magnet', 'r 1.4–2.0 m', Pc(2.0, 90, 3.5), { dmin: 3.5, out: true }),
+  L3('oTOF', '|η| < 2', Pc(0.98, 60, 3.5), { dmin: 3 }),
+  L3('RICH', '|η| < 0.8', Pc(1.36, 90, 0.9), { dmin: 3 }),
+  L3('Outer tracker', 'L7–L10', Pc(0.80, 45, 0.0), { dmin: 1.5 }),
+  L3('OT disks', '|z| 1.5–2.2 m', Pc(0.68, 70, 2.2), { dmin: 1.5, dmax: 9 }),
+  L3('ML disks', '', Pc(0.35, 110, -1.0), { dmin: 0.8, dmax: 7 }),
+  L3('iTOF', 'r 21 cm', Pc(0.21, 90, -0.62), { dmin: 0.4, dmax: 7 }),
+  L3('ML', 'L3–L6', Pc(0.12, 200, 0.62), { dmin: 0.4, dmax: 7 }),
+  L3('VD', 'iris, r 5 mm', Pc(0.025, 90, 0.25), { dmin: 0.12, dmax: 1.5 }),
+  L3('L0', 'r 5 mm', Pc(0.005, 60, 0), { dmax: 0.2, pv: true }), L3('L1', 'r 12 mm', Pc(0.012, 60, 0), { dmax: 0.2, pv: true }), L3('L2', 'r 25 mm', Pc(0.025, 60, 0), { dmax: 0.2, pv: true }),
+  L3('A side', '+z', [0, 0, 7], { side: true }), L3('C side', '−z', [0, 0, -7], { side: true }),
+];
+const SECT_LABELS = [
+  ...ETA_LBL.map(([e, p]) => mkLabel(`η = ${e}`, '', p, 'eta')),
+  mkLabel('MID', '', [0, 3.07, 0]), mkLabel('Absorber', 'r 2.15–2.85 m', [0, 2.42, 0]), mkLabel('Magnet', 'r 1.40–2.00 m, coil 1.6–1.7 m', [0, 1.74, 0]),
+  mkLabel('RICH', 'r 1.01–1.36 m', [0, 1.14, 0]), mkLabel('oTOF', 'r 0.92–0.98 m', [0, 0.97, 2.75]), mkLabel('Tracker', '', [0, 0.80, 1.9]), mkLabel('iTOF', '', [0, 0.21, -0.5]),
+];
+for (const L of SECT_LABELS) L.d.hidden = true;
+const NUCL = [1, -1].map(side => ({ ...mkLabel('', '', [0, 0, 0], 'pb'), side }));
+let SV = [];
+const fmtLen = m => {
+  const U = [[1, 'm'], [1e-2, 'cm'], [1e-3, 'mm'], [1e-6, 'µm'], [1e-9, 'nm'], [1e-12, 'pm'], [1e-15, 'fm']];
+  const [s, u] = U.find(([s]) => m >= s * 0.999) || U[U.length - 1], v = m / s;
+  return `${v < 10 ? v.toFixed(1) : v.toFixed(0)} ${u}`;
+};
+function svLabels() {                                         // primary and secondary vertices
+  for (const L of SV) L.d.remove();
+  SV = [{ ...mkLabel('PV', '', ev.PV, 'sv'), t: 0 }];
+  for (const [n, p, from] of ev.S?.sv ?? []) SV.push({ ...mkLabel(n, `decay, L = ${fmtLen(dist(p, from))}`, p, 'sv'), t: 0 });
+}
+const pv = new THREE.Vector3();
+function put(L, show) {
+  const w = innerWidth, h = innerHeight;
+  pv.copy(L.v).project(camera);
+  const vis = show && pv.z < 1 && Math.abs(pv.x) < 1.05 && Math.abs(pv.y) < 1.05;
+  L.d.hidden = !vis;
+  if (vis) L.d.style.transform = `translate(${(pv.x * 0.5 + 0.5) * w}px,${(-pv.y * 0.5 + 0.5) * h}px) translate(-50%,-100%)`;
+  return [(pv.x * 0.5 + 0.5) * w, (-pv.y * 0.5 + 0.5) * h];
+}
+function placeLabels() {
+  const sec = sect.visible, dc = camera.position.distanceTo(controls.target);
+  for (const L of LABELS) { if (L.pv) L.v.z = ev.PV[2] + 0.006; put(L, !sec && det.visible && dc > L.dmin && dc < L.dmax && !(L.out && !outer.visible) && !(L.side && Math.abs(camera.position.z) > 0.95 * camera.position.length())); }
+  for (const L of SECT_LABELS) put(L, sec && dc > 5);
+  for (const L of NUCL) {
+    L.d.innerHTML = `<b>${(L.side === 1 ? ev.NA : ev.NB).tag}</b>`;
+    L.v.set(0, 0.04 + 7 * S, ev.PV[2] + L.side * V_NUC * simT); put(L, simT < 0 && dc > 1);
+  }
+  // vertex labels are stacked upwards when the vertices are close on screen
+  const placed = [];
+  for (const L of SV) {
+    const q = put(L, simT > T0 && dc < 3.5);
+    if (L.d.hidden) continue;
+    while (placed.some(r => Math.abs(q[0] - r[0]) < 200 && Math.abs(q[1] - r[1]) < 18)) q[1] -= 18;
+    L.d.style.transform = `translate(${q[0]}px,${q[1]}px) translate(-50%,-100%)`; placed.push(q);
+  }
+}
+
+/* ---------------- camera presets ---------------- */
+const VIEWS = {
+  v3d: [[10.2, 6.6, 12.6], [0, 0, 0]], vBeam: [[0.001, 0.001, 15.5], [0, 0, 0]], vSide: [[17.5, 0.6, 0.001], [0, 0, 0]],
+  vTrk: [[2.6, 1.7, 3.4], [0, 0, 0]], vVtx: [[0.022, 0.013, 0.030], [0, 0, 0]], vSect: [[13.6, 1.62, 0.001], [0, 1.62, 0]],
+};
+let tween = null, curView = 'v3d';
+function setView(id, instant) {
+  const asp = innerWidth / innerHeight, k = id === 'vSect' ? Math.max(1, 1.62 / asp) : asp < 1 ? 1.55 : 1;
+  const [pos, tgt] = VIEWS[id], tt = new THREE.Vector3(...tgt); if (id === 'vVtx' && ev) tt.z = ev.PV[2];
+  const to = new THREE.Vector3(...pos).sub(new THREE.Vector3(...tgt)).multiplyScalar(k).add(tt);
+  curView = id; controls.autoRotate = $('cRot').checked && id !== 'vSect' && !window.__fixT;
+  sect.visible = id === 'vSect'; det.visible = $('cDet').checked && !sect.visible;
+  for (const b of Object.keys(VIEWS)) $(b).setAttribute('aria-pressed', b === id);
+  tween = null;
+  if (instant) { camera.position.copy(to); controls.target.copy(tt); return; }
+  tween = { p0: camera.position.clone().sub(controls.target), to: to.clone().sub(tt), t: 0, tf: controls.target.clone(), tt };
+}
+
+/* ---------------- UI wiring ---------------- */
+const opts = o => Object.entries(o).map(([k, s]) => `<option value="${k}">${s.name}${s.rs ? ` · ${fmtE(s.rs)}` : ''}</option>`).join('');
+$('iSys').innerHTML = opts(SYSTEMS); $('iSig').innerHTML = opts(SIGNALS);
+const syncUI = () => { $('iSys').value = sysKey; $('iSig').value = sigKey; $('iB').value = String(bSel); $('gCent').hidden = sysKey === 'pp'; };
+syncUI();
+$('iSys').onchange = e => { sysKey = e.target.value; syncUI(); newEvent(); };
+$('iSig').onchange = e => { sigKey = e.target.value; newEvent(); };
+$('iB').onchange = e => { bSel = +e.target.value; newEvent(); };
+$('hudToggle').onclick = () => { const c = $('hud').classList.toggle('collapsed'); $('hudToggle').setAttribute('aria-expanded', !c); };
+$('ctlToggle').onclick = () => { const c = $('controls').classList.toggle('collapsed'); $('ctlToggle').setAttribute('aria-expanded', !c); };
+$('bNext').onclick = newEvent;
+function applyTheme(light) {
+  lightTheme = light;
+  document.documentElement.classList.toggle('light', light); $('cLight').checked = light;
+  const bg = light ? 0xeef1f6 : 0x060a13;
+  renderer.setClearColor(bg, 1); scene.fog.color.setHex(bg); uLight.value = light ? 1 : 0;
+  for (const m of themed) { m.blending = light ? THREE.NormalBlending : THREE.AdditiveBlending; m.needsUpdate = true; }
+  for (const m of lineMats) { m.u.value.copy(m.base).multiplyScalar(light ? 0.55 : 1); m.o.value = Math.min(1, m.op * (light ? 1.7 : 1)); }
+  if (ev) { buildSignal(); setBrightness(); recolor(); }
+}
+$('cLight').onchange = e => applyTheme(e.target.checked);
+$('bReplay').onclick = replay;
+$('bPause').onclick = () => { paused = !paused; $('bPause').textContent = paused ? 'Play' : 'Pause'; $('bPause').setAttribute('aria-pressed', paused); };
+$('iCent').oninput = e => { $('oCent').textContent = `${e.target.value}–${+e.target.value + 5}%`; };
+$('iCent').onchange = newEvent;
+$('iColor').onchange = e => { colorMode = e.target.value; recolor(); };
+$('iSpeed').oninput = e => { speed = +e.target.value; $('oSpeed').textContent = speed.toFixed(1) + '×'; };
+const setCut = on => { uCut.value = on ? 1 : 0; cutG.visible = on; $('cCut').checked = on; };
+const setOuter = on => { outer.visible = on; cutG.userData.outer.visible = on; $('cOut').checked = on; };
+$('cDet').onchange = e => { det.visible = e.target.checked && !sect.visible; };
+$('cOut').onchange = e => setOuter(e.target.checked);
+$('cCut').onchange = e => setCut(e.target.checked);
+$('cDim').onchange = e => { dimUE = e.target.checked; setBrightness(); recolor(); };
+$('cLbl').onchange = e => { $('labels').hidden = !e.target.checked; };
+$('cLoop').onchange = e => { autoLoop = e.target.checked; };
+$('cRot').onchange = e => { controls.autoRotate = e.target.checked && curView !== 'vSect'; };
+const SUP = { 0: '⁰', 1: '¹', 2: '²', 3: '³', 4: '⁴', 5: '⁵', 6: '⁶', 7: '⁷', 8: '⁸', 9: '⁹' };
+function setZoom(lg) {
+  const m = 10 ** lg, e = Math.floor(lg + 1e-9), mant = m / 10 ** e;
+  S = m * 1e-15;
+  const mag = m < 1.05 ? '1× (true size)' : e < 1 ? `${m.toFixed(1)}×` : `${mant.toFixed(1)}×10${String(e).split('').map(c => SUP[c]).join('')}`;
+  $('oZoom').textContent = `${mag} · R_Pb ${fmtLen(6.62e-15 * m)}`;
+}
+$('iZoom').max = Math.log10(MAG0).toFixed(2);
+$('iZoom').oninput = e => setZoom(+e.target.value);
+setZoom(+$('iZoom').value);
+for (const id of Object.keys(VIEWS)) $(id).onclick = () => setView(id);
+addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+  if (e.code === 'Space' && e.target.tagName !== 'BUTTON') { e.preventDefault(); $('bPause').click(); }
+  if (e.key === 'n') newEvent();
+});
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight);
+});
+// URL parameters (handy for links / tests): ?sys=pp&sig=jpsi&cent=0&b=1&view=vTrk&color=pid&t=2.5&cut=0&outer=0&light=1&zoom=13
+{
+  const q = new URLSearchParams(location.search), has = (k, o) => q.has(k) && Object.hasOwn(o, q.get(k));
+  if (has('sys', SYSTEMS)) sysKey = q.get('sys');
+  if (has('sig', SIGNALS)) sigKey = q.get('sig');
+  if (['0.5', '1', '1.5', '2'].includes(q.get('b'))) bSel = +q.get('b');
+  if (q.has('cent')) { $('iCent').value = q.get('cent'); $('iCent').dispatchEvent(new Event('input')); }
+  if (['pt', 'charge', 'species', 'pid'].includes(q.get('color'))) $('iColor').value = colorMode = q.get('color');
+  if (q.has('zoom')) { $('iZoom').value = q.get('zoom'); setZoom(+$('iZoom').value); }
+  if (q.get('cut') === '0') setCut(false);
+  if (q.get('outer') === '0') setOuter(false);
+  if (q.get('light') === '1') applyTheme(true);
+  if (q.has('t')) { paused = true; autoLoop = false; window.__fixT = +q.get('t'); }
+  if (has('view', VIEWS)) curView = q.get('view');
+  syncUI();
+}
+
+/* ---------------- go ---------------- */
+newEvent();
+setView(curView, true);
+if (window.__fixT !== undefined) simT = window.__fixT;
+const clock = new THREE.Clock();
+let shotReq = null;
+renderer.setAnimationLoop(() => {
+  const dt = Math.min(clock.getDelta(), 0.05);
+  if (!paused) simT += dt * speed;
+  if (autoLoop && !paused && simT > T0 + ev.maxPath / V_TRK + 2.6) newEvent();
+  updateNuclei(simT); updateFire(simT);
+  uT.value = Math.max(0, simT - T0) * V_TRK;
+  tracks.visible = sigMesh.visible = dashes.visible = rays.visible = HITS.mesh.visible = PHOT.mesh.visible = simT > T0;
+  phaseUpdate(simT);
+  if (tween) {                                                // orbit distance interpolated in log scale (metres ↔ millimetres)
+    tween.t = Math.min(1, tween.t + dt / 1.1);
+    const e = tween.t < 0.5 ? 2 * tween.t * tween.t : 1 - Math.pow(-2 * tween.t + 2, 2) / 2;
+    const l = Math.exp(Math.log(tween.p0.length()) * (1 - e) + Math.log(tween.to.length()) * e);
+    controls.target.lerpVectors(tween.tf, tween.tt, e);
+    camera.position.copy(tween.p0).normalize().lerp(tween.to.clone().normalize(), e).normalize().multiplyScalar(l).add(controls.target);
+    if (tween.t >= 1) tween = null;
+  }
+  controls.update();
+  const near = clamp(camera.position.distanceTo(controls.target) * 0.02, 1e-4, 0.05);
+  if (Math.abs(near / camera.near - 1) > 0.05) { camera.near = near; camera.updateProjectionMatrix(); }
+  uNear.value = 1 - THREE.MathUtils.smoothstep(camera.position.distanceTo(controls.target), 0.08, 0.8);
+  if (!$('labels').hidden) placeLabels();
+  if (post && !lightTheme) post.render(); else renderer.render(scene, camera);
+  if (shotReq) { const r = shotReq; shotReq = null; composeShot(r); }
+  window.__frames = (window.__frames || 0) + 1;
+});
+
+/* ---------------- screenshot ---------------- */
+let downloads = null;
+const inViewer = typeof window.claude?.use === 'function';
+$('bShot').hidden = false;
+if (inViewer) (async () => { try { downloads = await window.claude.use('downloads'); } catch (e) { downloads = null; } })();
+function saveLocally(blob, filename) {
+  const url = URL.createObjectURL(blob), a = document.createElement('a');
+  a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+function composeShot(done) {
+  const src = renderer.domElement, c = document.createElement('canvas');
+  c.width = src.width; c.height = src.height;
+  const g = c.getContext('2d');
+  g.drawImage(src, 0, 0);
+  const k = c.width / innerWidth, pad = 18 * k;
+  g.font = `600 ${22 * k}px 'Barlow Condensed', 'Arial Narrow', sans-serif`;
+  const css = getComputedStyle(document.documentElement);
+  g.fillStyle = css.getPropertyValue('--ink').trim(); g.textBaseline = 'bottom';
+  g.fillText(`ALICE 3 (v3b) · ${ev.sys.name} √s${ev.isPP ? '' : 'NN'} = ${fmtE(ev.sys.rs)} · B = ${ev.B} T · toy MC`, pad, c.height - pad - 18 * k);
+  g.font = `400 ${12 * k}px 'IBM Plex Mono', monospace`; g.fillStyle = css.getPropertyValue('--muted').trim();
+  g.fillText(`Event #${String(evNo).padStart(3, '0')}${ev.isPP ? '' : ` · centrality ${ev.c.toFixed(1)}% · b = ${ev.b.toFixed(2)} fm`} · ${ev.nTrk} tracks · ${ev.nRICH} RICH rings · ${ev.nMID} MID${ev.S ? ' · ' + SIGNALS[ev.sig].tex : ''}`, pad, c.height - pad);
+  c.toBlob(done, 'image/png');
+}
+$('bShot').onclick = () => {
+  const b = $('bShot');
+  shotReq = async blob => {
+    if (!blob) { b.textContent = 'Screenshot failed'; return; }
+    const filename = `alice3-v3b-${sysKey}-event-${String(evNo).padStart(3, '0')}.png`;
+    if (!downloads) {
+      if (inViewer) { b.textContent = 'Save unavailable'; setTimeout(() => { b.textContent = 'Save screenshot'; }, 1800); return; }
+      saveLocally(blob, filename); b.textContent = 'Saved';
+      setTimeout(() => { b.textContent = 'Save screenshot'; }, 1800); return;
+    }
+    try { await downloads.save({ filename, data: blob }); b.textContent = 'Saved'; }
+    catch (e) {
+      b.textContent = e?.code === 'declined' ? 'Save screenshot' : 'Save unavailable';
+      if (['unavailable', 'not_granted', 'capability_disabled', 'capability_removed'].includes(e?.code)) b.hidden = true;
+    }
+    setTimeout(() => { b.textContent = 'Save screenshot'; }, 1800);
+  };
+};
+
+function fail(msg) {
+  const d = document.createElement('div'); d.id = 'fail'; d.textContent = msg; app.prepend(d);
+  $('phaseName').textContent = 'Renderer unavailable'; $('phaseNote').textContent = msg;
+}
+
+</script>
+
+</body>
+</html>
