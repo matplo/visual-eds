@@ -163,11 +163,11 @@ input[type=checkbox]{accent-color:var(--amber)}
         <li><i>Descoping</i>: v3 limits tracking to |η| &lt; 2.5 and TOF to |η| &lt; 2; v3-b further limits the RICH to |η| &lt; 0.8 (ALICE 3 Scoping Document, <a href="https://cds.cern.ch/record/2925455" target="_blank" rel="noopener noreferrer">LHCC-G-185</a>, sec. 4.3). The Feb 2026 magnet is wider and longer (bore r 1.40 m, length 7.0 m) than v3 in that document (1.25 m, 5.5 m).</li>
         <li><i>Field</i>: the Feb 2026 drawing gives no value. Default 2 T; 1 T is the v3 assumption of the Scoping Document, and 0.5 and 1.5 T are for comparison. Uniform in r &lt; 1.65 m, |z| &lt; 3.5 m; flux returned in the iron (−0.78 B).</li>
         <li><i>Segmentation</i> (Scoping Document, v1 design values): VD in 4 petals; OT staves 21 (L7), 32, 42, 56 per half barrel; MID 16 sectors in φ × 10 in z; absorber 9 sectors in z. RICH tiling is schematic.</li>
-        <li><i>Absorber</i>: stepped on the inside, flush outside (Scoping Document, sec. 5.7 and fig. 48): 70 cm of steel at |z| &lt; 1 m, 38 cm at 4–5 m. The 65, 55 and 46 cm in between are interpolated as 70 cm · sin θ. The Feb 2026 drawing shows only the 70 cm envelope.</li>
+        <li><i>Absorber</i>: 70 cm of magnetic steel for |z| &lt; 3 m and 50 cm for 3–5 m, stepped on the inside, as drawn for v3 in fig. 22 of the Scoping Document, placed at the Feb 2026 outer radius. Sec. 5.7.1 of the same document quotes 70 cm at |z| &lt; 1 m to 38 cm at 4–5 m without the values in between, and the Feb 2026 drawing shows a constant 70 cm. 9 sectors in z.</li>
         <li><i>RICH</i>: 2 cm aerogel, n = 1.03, 20 cm proximity gap, ring radius ≈ 5 cm, ≈ 22 detected photons at saturation (toy). Thresholds: π 0.57, K 2.0, p 3.8 GeV/c.</li>
         <li><i>Glauber MC + hadrons</i>: Woods–Saxon nuclei, two-component dN/dη tuned to ≈ 2000 in 0–5% Pb–Pb, v₂ from ε₂, flat in |η| &lt; 2.5. π, K, p only, plus photon conversions in the tracker material (|η| &lt; 1.5). No weak decays, pile-up, noise, multiple scattering or inefficiency.</li>
         <li><i>Signals</i> are forced into the acceptance and embedded: yields are not physical. Decays are flat in phase space with PDG masses and cτ, drawn at true scale (use the Vertex view). Ξcc⁺⁺ events require the Ξ⁻ to cross at least the three VD layers.</li>
-        <li><i>Muons</i>: hadrons are absorbed after ≈ 0.7 λ (magnet) + 4 λ (iron); punch-through and π, K → μν in flight reach the MID. Range-out near p ≈ 1.5 GeV/c at η = 0.</li>
+        <li><i>Muons</i>: hadrons are absorbed after ≈ 0.7 λ (magnet) + 4 λ per 70 cm of steel along the track; punch-through and π, K → μν in flight reach the MID. Range-out near p ≈ 1.5 GeV/c at η = 0.</li>
         <li>Tracks advance at c·t = L/β, so slow hadrons lag.</li>
       </ul>
     </details>
@@ -292,10 +292,11 @@ const RICH_N = 1.03, RICH_T = 0.02, RICH_GAP = 0.20, RICH_PD = RICH_R0 + RICH_T 
 const CRYO_R0 = 1.40, CRYO_R1 = 2.00, CRYO_HL = 3.50, COIL_R0 = 1.60, COIL_R1 = 1.70, COIL_HL = 3.20;
 const COIL_R = (COIL_R0 + COIL_R1) / 2;
 const ABS_R0 = 2.15, ABS_R1 = 2.85, ABS_HL = 5.00;
-// 9 sectors in z, outer surface flush, steps on the inside. 70 cm (|z| < 1 m) and 38 cm (4–5 m) from the Scoping Document, sec. 5.7;
-// the three in between follow 70 cm · sinθ at the inner edge of each sector, which reproduces both quoted values (70–88 cm of steel along a track from the IP)
-const ABS_SEC = [[0, 1, 0.70], [1, 2, 0.65], [2, 3, 0.55], [3, 4, 0.46], [4, 5, 0.38]];   // [|z| from, to, thickness]
-const absR0 = az => ABS_R1 - ABS_SEC[Math.min(4, Math.floor(az))][2];
+// Two-step profile of the Scoping Document cross sections (fig. 22, layout v3; same in figs. 1 and 10): 70 cm for |z| < 3 m, 50 cm for 3–5 m,
+// step on the inside. Placed in the envelope of the Feb 2026 drawing (outer r 2.85 m).
+const ABS_SEC = [[0, 3, 0.70], [3, 5, 0.50]];                 // [|z| from, to, thickness]
+const ABS_ZSEC = [1, 2, 3, 4];                                // boundaries of the 9 sectors in z (table 16, sec. 5.7.1)
+const absR0 = az => ABS_R1 - (ABS_SEC.find(q => az < q[1]) ?? ABS_SEC.at(-1))[2];
 const MID_R = [2.95, 3.05], MID_HL = 5.00, MID_NPHI = 16, MID_NZ = 10;
 const FE_B = -(COIL_R * COIL_R) / (ABS_R1 * ABS_R1 - ABS_R0 * ABS_R0);   // flux return in the iron, in units of B
 
@@ -860,19 +861,19 @@ for (const s of [-1, 1]) for (const D of DISKS) {
   }
   segs(v, lineMat(hx(C.mag), 0.45, true), outer); segs(w, lineMat(hx(C.coil), 0.3, true), outer);
 }
-// --- steel absorber (flux return), 9 sectors in z, thinner towards large |z|
+// --- steel absorber (flux return), 9 sectors in z, two-step thickness
 {
   const mS = shellMat(C.abs, 0.16, 0.006, true), mF = faceMat(C.abs, 0.045, true); cyl(ABS_R1, ABS_HL, mS, 128, 0, outer);
   const v = [], w = [];
-  cyl(absR0(0), 1, mS, 128, 0, outer);
+  cyl(absR0(0), ABS_SEC[0][1], mS, 128, 0, outer);
   for (const s of [-1, 1]) {
     ABS_SEC.forEach(([z0, z1, t], i) => {
-      const r = ABS_R1 - t, rn = i < 4 ? ABS_R1 - ABS_SEC[i + 1][2] : ABS_R1;
+      const r = ABS_R1 - t, rn = i < ABS_SEC.length - 1 ? ABS_R1 - ABS_SEC[i + 1][2] : ABS_R1;
       if (i) cyl(r, (z1 - z0) / 2, mS, 128, s * (z0 + z1) / 2, outer);
       ring(r, rn, s * z1, mF, 128, outer);                    // step face, or the end face
       ringV(v, r, s * z1, 128); ringV(v, rn, s * z1, 128);
-      if (i < 4) ringV(w, ABS_R1, s * z1, 128);
     });
+    for (const z of ABS_ZSEC) ringV(w, ABS_R1, s * z, 128);
   }
   segs(v, lineMat(hx(C.abs), 0.30, true), outer); segs(w, lineMat(hx(C.abs), 0.12, true), outer);
 }
@@ -903,7 +904,7 @@ for (const s of [-1, 1]) for (const D of DISKS) {
   for (const [ux, uy] of [[1, 0], [0, 1]]) {                  // absorber: stepped profile
     const f = [], l = [], P = (r, z) => [r * ux, r * uy, z];
     for (const s of [-1, 1]) ABS_SEC.forEach(([z0, z1, t], i) => {
-      const r = ABS_R1 - t, rn = i < 4 ? ABS_R1 - ABS_SEC[i + 1][2] : ABS_R1;
+      const r = ABS_R1 - t, rn = i < ABS_SEC.length - 1 ? ABS_R1 - ABS_SEC[i + 1][2] : ABS_R1;
       f.push(...quad(P(r, s * z0), P(ABS_R1, s * z0), P(ABS_R1, s * z1), P(r, s * z1)));
       l.push(...P(r, s * z0), ...P(r, s * z1), ...P(r, s * z1), ...P(rn, s * z1));
     });
@@ -1167,7 +1168,7 @@ const PHASES = [
   [T0 + 0.02, () => ev.npart > 20 ? 'QGP & expansion' : 'Hadronisation', () => ev.npart > 20 ? `Overlap eccentricity ε₂ = ${ev.eps2.toFixed(2)} converts into elliptic flow, v₂ ≈ ${ev.v2.toFixed(3)}.` : `${ev.nTrk} charged tracks in |η| < 2.5.`],
   [T0 + 0.8 / V_TRK, 'Tracking', () => `11 pixel layers and 2 × 6 disks in B = ${ev.B} T: R[m] = p_T/(0.3·B). First hit 5 mm from the beam. ${sigText()}`],
   [T0 + 1.35 / V_TRK, 'Time of flight & RICH', () => `${ev.nITOF.toLocaleString()} iTOF and ${ev.nOTOF.toLocaleString()} oTOF tracks; ${ev.nRICH.toLocaleString()} Cherenkov rings, only in |η| < 0.8 in v3b.`],
-  [1e9, 'Absorber & MID', () => `${ev.nMID} track${ev.nMID === 1 ? '' : 's'} with two MID hits behind ≈ 4 λ of iron${ev.S?.need === 'mid' ? ', including the signal μ⁺μ⁻' : ' (punch-through, π/K → μ)'}. ${sigText()}`],
+  [1e9, 'Absorber & MID', () => `${ev.nMID} track${ev.nMID === 1 ? '' : 's'} with two MID hits behind ≥ 4 λ of steel${ev.S?.need === 'mid' ? ', including the signal μ⁺μ⁻' : ' (punch-through, π/K → μ)'}. ${sigText()}`],
 ];
 let lastPhase = -1;
 function phaseUpdate(t) {
@@ -1214,7 +1215,7 @@ const Pc = (r, phd, z) => [r * Math.cos(phd * D2R), r * Math.sin(phd * D2R), z];
 const L3 = (n, sub, p, o = {}) => Object.assign(mkLabel(n, sub, p), o);
 const LABELS = [                                              // dmin / dmax: camera distance window; out: hidden with Magnet + MID
   L3('MID', '2 layers, |z| < 5 m', Pc(3.08, 100, 3.6), { dmin: 5, out: true }),
-  L3('Absorber', 'steel, 70 → 38 cm', Pc(2.85, 135, 5.0), { dmin: 5, out: true }),
+  L3('Absorber', 'steel, 70 / 50 cm', Pc(2.85, 135, 5.0), { dmin: 5, out: true }),
   L3('Magnet', 'r 1.4–2.0 m', Pc(2.0, 90, 3.5), { dmin: 3.5, out: true }),
   L3('oTOF', '|η| < 2', Pc(0.98, 60, 3.5), { dmin: 3 }),
   L3('RICH', '|η| < 0.8', Pc(1.36, 90, 0.9), { dmin: 3 }),
@@ -1229,7 +1230,7 @@ const LABELS = [                                              // dmin / dmax: ca
 ];
 const SECT_LABELS = [
   ...ETA_LBL.map(([e, p]) => mkLabel(`η = ${e}`, '', p, 'eta')),
-  mkLabel('MID', '', [0, 3.07, 0]), mkLabel('Absorber', 'steel, 70 → 38 cm, outer r 2.85 m', [0, 2.42, 0]), mkLabel('Magnet', 'r 1.40–2.00 m, coil 1.6–1.7 m', [0, 1.74, 0]),
+  mkLabel('MID', '', [0, 3.07, 0]), mkLabel('Absorber', 'steel, 70 / 50 cm, outer r 2.85 m', [0, 2.42, 0]), mkLabel('Magnet', 'r 1.40–2.00 m, coil 1.6–1.7 m', [0, 1.74, 0]),
   mkLabel('RICH', 'r 1.01–1.36 m', [0, 1.14, 0]), mkLabel('oTOF', 'r 0.92–0.98 m', [0, 0.97, 2.75]), mkLabel('Tracker', '', [0, 0.80, 1.9]), mkLabel('iTOF', '', [0, 0.21, -0.5]),
 ];
 for (const L of SECT_LABELS) L.d.hidden = true;
