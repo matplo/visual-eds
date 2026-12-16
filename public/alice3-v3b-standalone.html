@@ -159,10 +159,11 @@ input[type=checkbox]{accent-color:var(--amber)}
     <details>
       <summary>Model &amp; references</summary>
       <ul>
-        <li><i>Layout v3b, Feb 2026</i>: tracker and TOF radii, lengths and disk positions from the layout table (ALICE_3_layout_2026-02-27); beam pipe, oTOF, RICH, magnet, absorber and MID envelopes from the longitudinal cross section (ALICE3_v3b_Feb2026). 11 pixel barrel layers (r 0.5–80 cm), 2 × 6 disks (|z| 0.77–2.2 m), iTOF r 21 cm, oTOF r 92 cm with |z| &lt; 3.5 m, RICH r 1.01–1.36 m with |z| &lt; 1 m, cryostat r 1.40–2.00 m × 7.0 m, absorber r 2.15–2.85 m × 10 m, MID at 2.95 and 3.05 m. No ECal, no forward TOF / RICH, no vertex disks, no FCT.</li>
+        <li><i>Layout v3b, Feb 2026</i>: tracker and TOF radii, lengths and disk positions from the layout table (ALICE_3_layout_2026-02-27); beam pipe, oTOF, RICH, magnet, absorber and MID envelopes from the longitudinal cross section (ALICE3_v3b_Feb2026). 11 pixel barrel layers (r 0.5–80 cm), 2 × 6 disks (|z| 0.77–2.2 m), iTOF r 21 cm, oTOF r 92 cm with |z| &lt; 3.5 m, RICH r 1.01–1.36 m with |z| &lt; 1 m, cryostat r 1.40–2.00 m × 7.0 m, absorber outer r 2.85 m × 10 m, MID at 2.95 and 3.05 m. No ECal, no forward TOF / RICH, no vertex disks, no FCT.</li>
         <li><i>Descoping</i>: v3 limits tracking to |η| &lt; 2.5 and TOF to |η| &lt; 2; v3-b further limits the RICH to |η| &lt; 0.8 (ALICE 3 Scoping Document, <a href="https://cds.cern.ch/record/2925455" target="_blank" rel="noopener noreferrer">LHCC-G-185</a>, sec. 4.3). The Feb 2026 magnet is wider and longer (bore r 1.40 m, length 7.0 m) than v3 in that document (1.25 m, 5.5 m).</li>
         <li><i>Field</i>: the Feb 2026 drawing gives no value. Default 2 T; 1 T is the v3 assumption of the Scoping Document, and 0.5 and 1.5 T are for comparison. Uniform in r &lt; 1.65 m, |z| &lt; 3.5 m; flux returned in the iron (−0.78 B).</li>
-        <li><i>Segmentation</i> (Scoping Document, v1 design values): VD in 4 petals; OT staves 21 (L7), 32, 42, 56 per half barrel; MID 16 sectors in φ × 10 in z; absorber 9 sectors in z. RICH tiling is schematic, and the iron is drawn as the uniform envelope of the 2026 drawing, not with the z-dependent thickness of sec. 5.7.</li>
+        <li><i>Segmentation</i> (Scoping Document, v1 design values): VD in 4 petals; OT staves 21 (L7), 32, 42, 56 per half barrel; MID 16 sectors in φ × 10 in z; absorber 9 sectors in z. RICH tiling is schematic.</li>
+        <li><i>Absorber</i>: stepped on the inside, flush outside (Scoping Document, sec. 5.7 and fig. 48): 70 cm of steel at |z| &lt; 1 m, 38 cm at 4–5 m. The 65, 55 and 46 cm in between are interpolated as 70 cm · sin θ. The Feb 2026 drawing shows only the 70 cm envelope.</li>
         <li><i>RICH</i>: 2 cm aerogel, n = 1.03, 20 cm proximity gap, ring radius ≈ 5 cm, ≈ 22 detected photons at saturation (toy). Thresholds: π 0.57, K 2.0, p 3.8 GeV/c.</li>
         <li><i>Glauber MC + hadrons</i>: Woods–Saxon nuclei, two-component dN/dη tuned to ≈ 2000 in 0–5% Pb–Pb, v₂ from ε₂, flat in |η| &lt; 2.5. π, K, p only, plus photon conversions in the tracker material (|η| &lt; 1.5). No weak decays, pile-up, noise, multiple scattering or inefficiency.</li>
         <li><i>Signals</i> are forced into the acceptance and embedded: yields are not physical. Decays are flat in phase space with PDG masses and cτ, drawn at true scale (use the Vertex view). Ξcc⁺⁺ events require the Ξ⁻ to cross at least the three VD layers.</li>
@@ -290,7 +291,11 @@ const RICH_R0 = 1.01, RICH_R1 = 1.36, RICH_HL = 1.00;         // v3b: |η| < 0.8
 const RICH_N = 1.03, RICH_T = 0.02, RICH_GAP = 0.20, RICH_PD = RICH_R0 + RICH_T + RICH_GAP;
 const CRYO_R0 = 1.40, CRYO_R1 = 2.00, CRYO_HL = 3.50, COIL_R0 = 1.60, COIL_R1 = 1.70, COIL_HL = 3.20;
 const COIL_R = (COIL_R0 + COIL_R1) / 2;
-const ABS_R0 = 2.15, ABS_R1 = 2.85, ABS_HL = 5.00, ABS_NZ = 9;
+const ABS_R0 = 2.15, ABS_R1 = 2.85, ABS_HL = 5.00;
+// 9 sectors in z, outer surface flush, steps on the inside. 70 cm (|z| < 1 m) and 38 cm (4–5 m) from the Scoping Document, sec. 5.7;
+// the three in between follow 70 cm · sinθ at the inner edge of each sector, which reproduces both quoted values (70–88 cm of steel along a track from the IP)
+const ABS_SEC = [[0, 1, 0.70], [1, 2, 0.65], [2, 3, 0.55], [3, 4, 0.46], [4, 5, 0.38]];   // [|z| from, to, thickness]
+const absR0 = az => ABS_R1 - ABS_SEC[Math.min(4, Math.floor(az))][2];
 const MID_R = [2.95, 3.05], MID_HL = 5.00, MID_NPHI = 16, MID_NZ = 10;
 const FE_B = -(COIL_R * COIL_R) / (ABS_R1 * ABS_R1 - ABS_R0 * ABS_R0);   // flux return in the iron, in units of B
 
@@ -495,20 +500,29 @@ function trace(sp, q, p4, v, t0, o = {}) {
     if (ct && rnd() < 1 - Math.exp(-COIL_R * SP[sp].m / (pt * ct))) isMu = sp === PI ? rnd() < 0.9998 : rnd() < 0.636;      // π, K → μν in flight (kink not drawn)
     tr.mu = isMu;
     const lam = isMu ? Infinity : -Math.log(rnd() + 1e-12), range = (p * (isMu && sp !== MU ? 0.8 : 1) - 0.25) / 1.2;
-    const f = Math.min((lam - 0.7) / 4, range);               // fraction of the iron traversed
+    // steel path (3-D) before a nuclear interaction or range-out; 0.70 m ≈ 4 λ ≈ 1.2 GeV
+    const Lmax = Math.min((lam - 0.7) / 4, range) * 0.70;
     if (lam < 0.7 || range <= 0) { tr.stop = 'magnet'; }
     else {
-      let s2 = { x: _q[0], y: _q[1], z: _q[2], a: _q[3], k: 0, sh, straight: true }, tt = tr.tEnd;
-      let s = arcToR(s2, ABS_R0); posAt(s2, s, _q);
-      if (Math.abs(_q[2]) > ABS_HL) { emit(s2, 0, Math.min(s, 0.6), tt); tr.stop = 'exit'; }
-      else {
-        emit(s2, 0, s, tt); tt = tr.tEnd; posAt(s2, s, _q);
-        const loss = clamp(1 - 0.6 / p, 0.25, 1);
-        const s3 = { x: _q[0], y: _q[1], z: _q[2], a: _q[3], k: st.k * FE_B / loss, sh };
-        const rOut = f >= 1 ? ABS_R1 : ABS_R0 + (ABS_R1 - ABS_R0) * Math.max(f, 0.02);
-        const sAbs = Math.min(arcToR(s3, rOut), 1.6); emit(s3, 0, sAbs, tt); tt = tr.tEnd; posAt(s3, sAbs, _q);
-        if (f < 1 || sAbs === 1.6 || Math.abs(_q[2]) > ABS_HL) tr.stop = 'absorber';
-        else {                                                // straight to the two MID planes (16 flat sectors)
+      const kFe = st.k * FE_B / clamp(1 - 0.6 / p, 0.25, 1), ds = 0.01;
+      let cur = { x: _q[0], y: _q[1], z: _q[2], a: _q[3], k: 0, sh }, s = 0, fe = false, L = 0, tt = tr.tEnd;
+      for (let i = 0; i < 1200; i++) {                        // march through the stepped absorber: the steel can be left and re-entered at a step
+        posAt(cur, s + ds, _q);
+        const r = Math.hypot(_q[0], _q[1]), az = Math.abs(_q[2]), inFe = r < ABS_R1 && az < ABS_HL && r >= absR0(az);
+        s += ds; if (inFe) L += ds * ch;
+        if (L >= Lmax && inFe) tr.stop = 'absorber';
+        else if (r >= ABS_R1) tr.stop = 'out';
+        else if (az >= ABS_HL) tr.stop = L > 0 ? 'absorber' : 'exit';
+        if (!tr.stop && inFe === fe) continue;
+        const e = [..._q];
+        emit(cur, 0, s, tt); tt = tr.tEnd; _q[0] = e[0]; _q[1] = e[1]; _q[2] = e[2]; _q[3] = e[3];
+        if (tr.stop) break;
+        fe = inFe; cur = { x: e[0], y: e[1], z: e[2], a: e[3], k: fe ? kFe : 0, sh }; s = 0;
+      }
+      tr.fe = L;
+      if (!tr.stop) tr.stop = 'absorber';
+      if (tr.stop === 'out') {
+        {                                                     // straight to the two MID planes (16 flat sectors)
           const s4 = { x: _q[0], y: _q[1], z: _q[2], a: _q[3], k: 0, sh, straight: true };
           let last = 0.35;
           const sec = Math.round(Math.atan2(_q[1], _q[0]) / (TWO_PI / MID_NPHI)) * TWO_PI / MID_NPHI, nx = Math.cos(sec), ny = Math.sin(sec);
@@ -846,13 +860,21 @@ for (const s of [-1, 1]) for (const D of DISKS) {
   }
   segs(v, lineMat(hx(C.mag), 0.45, true), outer); segs(w, lineMat(hx(C.coil), 0.3, true), outer);
 }
-// --- iron absorber (flux return), 9 sectors in z
+// --- steel absorber (flux return), 9 sectors in z, thinner towards large |z|
 {
-  const mS = shellMat(C.abs, 0.16, 0.006, true); cyl(ABS_R0, ABS_HL, mS, 128, 0, outer); cyl(ABS_R1, ABS_HL, mS, 128, 0, outer);
+  const mS = shellMat(C.abs, 0.16, 0.006, true), mF = faceMat(C.abs, 0.045, true); cyl(ABS_R1, ABS_HL, mS, 128, 0, outer);
   const v = [], w = [];
-  for (const s of [-1, 1]) { ringV(v, ABS_R0, s * ABS_HL, 128); ringV(v, ABS_R1, s * ABS_HL, 128); ring(ABS_R0, ABS_R1, s * ABS_HL, faceMat(C.abs, 0.045, true), 128, outer); }
-  for (let i = 1; i < ABS_NZ; i++) ringV(w, ABS_R1, -ABS_HL + 2 * ABS_HL * i / ABS_NZ, 128);
-  segs(v, lineMat(hx(C.abs), 0.36, true), outer); segs(w, lineMat(hx(C.abs), 0.12, true), outer);
+  cyl(absR0(0), 1, mS, 128, 0, outer);
+  for (const s of [-1, 1]) {
+    ABS_SEC.forEach(([z0, z1, t], i) => {
+      const r = ABS_R1 - t, rn = i < 4 ? ABS_R1 - ABS_SEC[i + 1][2] : ABS_R1;
+      if (i) cyl(r, (z1 - z0) / 2, mS, 128, s * (z0 + z1) / 2, outer);
+      ring(r, rn, s * z1, mF, 128, outer);                    // step face, or the end face
+      ringV(v, r, s * z1, 128); ringV(v, rn, s * z1, 128);
+      if (i < 4) ringV(w, ABS_R1, s * z1, 128);
+    });
+  }
+  segs(v, lineMat(hx(C.abs), 0.30, true), outer); segs(w, lineMat(hx(C.abs), 0.12, true), outer);
 }
 // --- MID: two layers of scintillator-bar chambers, 16 flat sectors × 10 in z
 {
@@ -877,14 +899,24 @@ for (const s of [-1, 1]) for (const D of DISKS) {
   };
   const cutOut = new THREE.Group(); cutG.add(cutOut); cutG.userData.outer = cutOut;
   face(OTOF_R0, OTOF_R1, OTOF_HL, C.tof, 0.10, cutG); face(RICH_R0, RICH_R1, RICH_HL, C.rich, 0.10, cutG);
-  face(CRYO_R0, CRYO_R1, CRYO_HL, C.mag, 0.07, cutOut); face(COIL_R0, COIL_R1, COIL_HL, C.coil, 0.16, cutOut); face(ABS_R0, ABS_R1, ABS_HL, C.abs, 0.06, cutOut);
+  face(CRYO_R0, CRYO_R1, CRYO_HL, C.mag, 0.07, cutOut); face(COIL_R0, COIL_R1, COIL_HL, C.coil, 0.16, cutOut); 
+  for (const [ux, uy] of [[1, 0], [0, 1]]) {                  // absorber: stepped profile
+    const f = [], l = [], P = (r, z) => [r * ux, r * uy, z];
+    for (const s of [-1, 1]) ABS_SEC.forEach(([z0, z1, t], i) => {
+      const r = ABS_R1 - t, rn = i < 4 ? ABS_R1 - ABS_SEC[i + 1][2] : ABS_R1;
+      f.push(...quad(P(r, s * z0), P(ABS_R1, s * z0), P(ABS_R1, s * z1), P(r, s * z1)));
+      l.push(...P(r, s * z0), ...P(r, s * z1), ...P(r, s * z1), ...P(rn, s * z1));
+    });
+    l.push(...P(ABS_R1, -ABS_HL), ...P(ABS_R1, ABS_HL));
+    tris(f, faceMat(C.abs, 0.06), cutOut); segs(l, lineMat(hx(C.abs), 0.5), cutOut);
+  }
 }
 
-/* ---------------- r–z layout (same content and colours as the Feb 2026 longitudinal cross section), drawn in the plane x = 0 ---------------- */
+/* ---------------- r–z layout (same content and colours as the Feb 2026 longitudinal cross section), drawn in the plane x = 0; absorber tapered ---------------- */
 const ETA_LBL = [];
 {
-  const fill = (y0, y1, hl, c, op) => {
-    const q = [[0, y0, -hl], [0, y1, -hl], [0, y1, hl], [0, y0, hl]];
+  const fill = (y0, y1, hl, c, op, zc = 0) => {
+    const q = [[0, y0, zc - hl], [0, y1, zc - hl], [0, y1, zc + hl], [0, y0, zc + hl]];
     const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide });
     m.colorNode = color(c); m.opacityNode = mix(float(op), float(Math.min(1, op * 1.5)), uLight);
     const o = tris(quad(...q), m, sect); o.renderOrder = -5;
@@ -893,7 +925,7 @@ const ETA_LBL = [];
   fill(OTOF_R0, OTOF_R1, OTOF_HL, '#ff5af0', 0.50);
   fill(RICH_R0, RICH_R1, RICH_HL, '#ff8a1f', 0.45);
   fill(CRYO_R0, CRYO_R1, CRYO_HL, '#e0402f', 0.34); fill(COIL_R0, COIL_R1, COIL_HL, '#a01408', 0.75);
-  fill(ABS_R0, ABS_R1, ABS_HL, '#8d97a8', 0.36);
+  for (const s of [-1, 1]) for (const [z0, z1, t] of ABS_SEC) fill(ABS_R1 - t, ABS_R1, (z1 - z0) / 2, '#8d97a8', 0.36, s * (z0 + z1) / 2);
   // sensitive layers as thin filled strips, so they read at any zoom
   for (const L of BARREL) if (L.sys !== 'oTOF') { const t = L.sys === 'VD' ? 0.0006 : 0.004; fill(L.r - t, L.r + t, L.hl, L.sys === 'iTOF' ? '#ff5af0' : '#f2f5fb', 0.95); }
   const d = []; for (const s of [-1, 1]) for (const D of DISKS) { const z = s * D.z, t = 0.005; d.push(...quad([0, D.r0, z - t], [0, D.r1, z - t], [0, D.r1, z + t], [0, D.r0, z + t])); }
@@ -1182,7 +1214,7 @@ const Pc = (r, phd, z) => [r * Math.cos(phd * D2R), r * Math.sin(phd * D2R), z];
 const L3 = (n, sub, p, o = {}) => Object.assign(mkLabel(n, sub, p), o);
 const LABELS = [                                              // dmin / dmax: camera distance window; out: hidden with Magnet + MID
   L3('MID', '2 layers, |z| < 5 m', Pc(3.08, 100, 3.6), { dmin: 5, out: true }),
-  L3('Absorber', 'iron, 70 cm', Pc(2.85, 135, 5.0), { dmin: 5, out: true }),
+  L3('Absorber', 'steel, 70 → 38 cm', Pc(2.85, 135, 5.0), { dmin: 5, out: true }),
   L3('Magnet', 'r 1.4–2.0 m', Pc(2.0, 90, 3.5), { dmin: 3.5, out: true }),
   L3('oTOF', '|η| < 2', Pc(0.98, 60, 3.5), { dmin: 3 }),
   L3('RICH', '|η| < 0.8', Pc(1.36, 90, 0.9), { dmin: 3 }),
@@ -1197,7 +1229,7 @@ const LABELS = [                                              // dmin / dmax: ca
 ];
 const SECT_LABELS = [
   ...ETA_LBL.map(([e, p]) => mkLabel(`η = ${e}`, '', p, 'eta')),
-  mkLabel('MID', '', [0, 3.07, 0]), mkLabel('Absorber', 'r 2.15–2.85 m', [0, 2.42, 0]), mkLabel('Magnet', 'r 1.40–2.00 m, coil 1.6–1.7 m', [0, 1.74, 0]),
+  mkLabel('MID', '', [0, 3.07, 0]), mkLabel('Absorber', 'steel, 70 → 38 cm, outer r 2.85 m', [0, 2.42, 0]), mkLabel('Magnet', 'r 1.40–2.00 m, coil 1.6–1.7 m', [0, 1.74, 0]),
   mkLabel('RICH', 'r 1.01–1.36 m', [0, 1.14, 0]), mkLabel('oTOF', 'r 0.92–0.98 m', [0, 0.97, 2.75]), mkLabel('Tracker', '', [0, 0.80, 1.9]), mkLabel('iTOF', '', [0, 0.21, -0.5]),
 ];
 for (const L of SECT_LABELS) L.d.hidden = true;
