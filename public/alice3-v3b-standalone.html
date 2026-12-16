@@ -161,7 +161,7 @@ input[type=checkbox]{accent-color:var(--amber)}
       <ul>
         <li><i>Layout v3b, Feb 2026</i>: tracker and TOF radii, lengths and disk positions from the layout table (ALICE_3_layout_2026-02-27); beam pipe, oTOF, RICH, magnet, absorber and MID envelopes from the longitudinal cross section (ALICE3_v3b_Feb2026). 11 pixel barrel layers (r 0.5–80 cm), 2 × 6 disks (|z| 0.77–2.2 m), iTOF r 21 cm, oTOF r 92 cm with |z| &lt; 3.5 m, RICH r 1.01–1.36 m with |z| &lt; 1 m, cryostat r 1.40–2.00 m × 7.0 m, absorber r 2.15–2.85 m × 10 m, MID at 2.95 and 3.05 m. No ECal, no forward TOF / RICH, no vertex disks, no FCT.</li>
         <li><i>Descoping</i>: v3 limits tracking to |η| &lt; 2.5 and TOF to |η| &lt; 2; v3-b further limits the RICH to |η| &lt; 0.8 (ALICE 3 Scoping Document, <a href="https://cds.cern.ch/record/2925455" target="_blank" rel="noopener noreferrer">LHCC-G-185</a>, sec. 4.3). The Feb 2026 magnet is wider and longer (bore r 1.40 m, length 7.0 m) than v3 in that document (1.25 m, 5.5 m).</li>
-        <li><i>Field</i>: the Feb 2026 drawing gives no value. 1 T is the v3 assumption of the Scoping Document; 0.5, 1.5 and 2 T are for comparison. Uniform in r &lt; 1.65 m, |z| &lt; 3.5 m; flux returned in the iron (−0.78 B).</li>
+        <li><i>Field</i>: the Feb 2026 drawing gives no value. Default 2 T; 1 T is the v3 assumption of the Scoping Document, and 0.5 and 1.5 T are for comparison. Uniform in r &lt; 1.65 m, |z| &lt; 3.5 m; flux returned in the iron (−0.78 B).</li>
         <li><i>Segmentation</i> (Scoping Document, v1 design values): VD in 4 petals; OT staves 21 (L7), 32, 42, 56 per half barrel; MID 16 sectors in φ × 10 in z; absorber 9 sectors in z. RICH tiling is schematic, and the iron is drawn as the uniform envelope of the 2026 drawing, not with the z-dependent thickness of sec. 5.7.</li>
         <li><i>RICH</i>: 2 cm aerogel, n = 1.03, 20 cm proximity gap, ring radius ≈ 5 cm, ≈ 22 detected photons at saturation (toy). Thresholds: π 0.57, K 2.0, p 3.8 GeV/c.</li>
         <li><i>Glauber MC + hadrons</i>: Woods–Saxon nuclei, two-component dN/dη tuned to ≈ 2000 in 0–5% Pb–Pb, v₂ from ε₂, flat in |η| &lt; 2.5. π, K, p only, plus photon conversions in the tracker material (|η| &lt; 1.5). No weak decays, pile-up, noise, multiple scattering or inefficiency.</li>
@@ -201,9 +201,9 @@ input[type=checkbox]{accent-color:var(--amber)}
       <span>Field</span>
       <select id="iB" aria-label="Solenoid field">
         <option value="0.5">0.5 T</option>
-        <option value="1" selected>1 T (v3)</option>
+        <option value="1">1 T (v3)</option>
         <option value="1.5">1.5 T</option>
-        <option value="2">2 T</option>
+        <option value="2" selected>2 T</option>
       </select>
     </div>
     <div class="grp">
@@ -1029,7 +1029,7 @@ function trackColor(tr, mode) {
   return tmpC.copy(PT_COLS[i]).lerp(PT_COLS[i + 1], (p - PT_STOPS[i]) / (PT_STOPS[i + 1] - PT_STOPS[i]));
 }
 
-let ev = null, evNo = 0, colorMode = 'pt', sysKey = 'PbPb', sigKey = 'xicc', bSel = 1, lightTheme = false, dimUE = true;
+let ev = null, evNo = 0, colorMode = 'pt', sysKey = 'PbPb', sigKey = 'xicc', bSel = 2, lightTheme = false, dimUE = true;
 
 function buildSignal() {                                      // tubes from the signal polylines at the start of the track buffer
   let n = 0;
